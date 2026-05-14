@@ -1,0 +1,31 @@
+﻿using System;
+using System.Windows.Forms;
+
+namespace OHLD.UI
+{
+    public partial class ProgressBarForm : Form
+    {
+        public delegate void UpdateProgressDelegate(int value);
+        public event UpdateProgressDelegate OnUpdateProgress;
+        public ProgressBarForm()
+        {
+            InitializeComponent();
+        }
+
+        public void UpdateProgress(int value)
+        {
+
+            if (progressBar1.InvokeRequired)
+            {
+                progressBar1.Invoke(new Action<int>(UpdateProgress), value);
+            }
+            else
+            {
+                progressBar1.Value = value;
+                OnUpdateProgress?.Invoke(value);
+            }
+        }
+
+
+    }
+}

@@ -1,0 +1,107 @@
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Drawing;
+using System.Linq;
+using System.Text;
+using System.Windows.Forms;
+using MySql.Data.MySqlClient;//连接MySql数据库需要使用这个命名空间
+using System.Data.OleDb;//连接本地access数据库需要使用这个命名空间
+
+namespace LineDatabaseManagementTool.UI
+{
+    public partial class ChangePW : DevExpress.XtraEditors.XtraForm
+
+    {
+        public ChangePW()
+        {
+            InitializeComponent();
+        }
+
+        private void ChangePW_Load(object sender, EventArgs e)//显示出来界面中的用户账号
+        {
+            textBox1.Text = Global.UserRtx;
+            
+        }
+        
+        private void Button1_Click(object sender, EventArgs e)//点击确认键需要做判断和动作
+        {
+
+            if (oldpw.Text == "")
+            {
+                MessageBox.Show("请输入旧密码");
+            }
+            else
+            {
+                if (oldpw.Text != Global.PWD)
+                {
+                    MessageBox.Show("旧密码输入不正确，如忘记旧密码，请联系管理员");
+                }
+                else
+                {
+                    if (newpw1.Text == "" || newpw2.Text == "")
+                    {
+                        MessageBox.Show("请输入新密码");
+                    }
+                    else
+                    {
+                        if (newpw1.Text != newpw2.Text)
+                        {
+                            MessageBox.Show("两次新密码不一致，请重新输入!");
+                        }
+                        else
+                        {
+                            if (oldpw.Text == newpw1.Text)
+                            {
+                                MessageBox.Show("新密码和旧密码不能相同，请再次输入新密码！");
+                            }
+                            else
+                            {
+                                if (newpw1.Text == "123456" || newpw1.Text == "12345678" || newpw1.Text == "666666" || newpw1.Text == "888888")
+                                {
+                                    MessageBox.Show("新密码过于简单，请再次输入新密码！");
+                                }
+                                else
+                                {
+                                    //往云端Mysql数据库中写入新密码；
+
+                                    string strSql = $"UPDATE userinform SET 密码 = @password  WHERE 用户名 = @username"; // 使用参数化查询
+                                    using (MySqlConnection conn2 = new MySqlConnection(Global.SQLConnectionString))
+                                    {
+                                        MySqlCommand cmd = new MySqlCommand(strSql, conn2);
+                                        cmd.Parameters.AddWithValue("@password", newpw1.Text);
+                                        cmd.Parameters.AddWithValue("@username", Global.UserRtx);
+
+                                        conn2.Open(); // 打开Mysql数据库
+                                        int result = cmd.ExecuteNonQuery();
+                                        conn2.Close();
+                                    }
+                                    //往本地access数据库中写入新密码；
+                                    string query = "UPDATE userinform SET 密码 = @password WHERE 用户名 = @username";
+                                    using (OleDbConnection conn2 = new OleDbConnection(Global.LocalConnectionString))
+                                    {
+                                        OleDbCommand cmd = new OleDbCommand(query, conn2);
+                                        cmd.Parameters.AddWithValue("@password", newpw1.Text);
+                                        cmd.Parameters.AddWithValue("@username", Global.UserRtx);
+                                        conn2.Open(); // 打开ACCESS数据库
+                                        int result = cmd.ExecuteNonQuery();
+                                        conn2.Close();
+                                    }
+                                    this.Close();
+                                    MessageBox.Show("密码已修改成功，请重新登陆！");
+                                    
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private void Button2_Click(object sender, EventArgs e)
+        {
+            this.Close();
+        }
+    }
+}

@@ -1,0 +1,87 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace LineDatabaseManagementTool
+{
+    class Global
+    {
+        const double Pi = 3.1415926;//定义常量Π
+
+        // 连接本地数据库，，再定义一个静态类来存储全局变量
+        //public static string SQLConnectionString = "server=nj-cdb-0f7gahj7.sql.tencentcdb.com;port=63866;database=xldb22_2_8;uid=root;pwd=Zhou@200612186;pooling=true;CharSet=utf8;Connect Timeout=15;Allow User Variables=true";
+        public static string SQLConnectionString = @"server=49.235.172.71;port=3306;database=xldb22_2_8;uid=root;pwd=AHY001;pooling=true;CharSet=utf8;Connect Timeout=15;Allow User Variables=true";
+        
+        // 连接本地数据库，，再定义一个静态类来存储全局变量
+        //注意：如果你的Access版本是2007或更新（.accdb格式），则可能需要将连接字符串中的Provider更改为Microsoft.ACE.OLEDB.12.0。对于Access 2007之前的版本（.mdb格式），则使用Microsoft.Jet.OLEDB.4.0。
+        //Public static string LocalConnectionString =@"Provider=Microsoft.jet.OLEDB.4.0;Persist Security Info=False;Jet OLEDB:Database Password = Liuyz@0955;Data Source=" & My.Application.Info.DirectoryPath & "\ahysddq.mdb";//连接本地数据库
+        //public static string LocalConnectionString = @"Provider=Microsoft.Jet.OLEDB.4.0;Jet OLEDB:Database Password = Liuyz@0955;Data Source= (LocalDb)\ahysddq.mdb;Persist Security Info=False;";//连接本地数据库
+        //public static string LocalConnectionString = @"Provider = Microsoft.ACE.OLEDB.12.0;Database Password = Liuyz@0955;Data Source=" + System.IO.Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) + "\\ahysddq.accdb";
+        public static string LocalConnectionString = @"Provider = Microsoft.ACE.OLEDB.12.0;Data Source=" + System.IO.Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) + "\\ahysddq.accdb;Jet OLEDB:Database Password = Liuyz@0955;";
+        public static bool LoginOK { get; set; } // 全局变量是否登录成功
+        public static string Username { get; set; } // 用户的姓名，用来显示在界面上
+        public static string UserRtx { get; set; } // 用户rtx账号
+        public static string PWD { get; set; } // 用户密码
+        public static string Proj_name { get; set; }//界面参数，工程名称1
+        public static string Proj_num { get; set; }//界面参数，工程设计编号2
+        public static string Proj_voltage { get; set; }//界面参数，工程电压等级3
+        public static byte Proj_circuit { get; set; }//界面参数，工程回路数4
+        public static byte Proj_phase { get; set; }//界面参数，工程相数或极数5
+        public static byte Proj_wire { get; set; }//界面参数，导线分裂数6
+        public static byte Proj_groundwire { get; set; }//界面参数，地线根数7
+        public static byte Proj_opgw { get; set; }//界面参数，工程光缆根数8
+        public static double Proj_wiremargin { get; set; }//界面参数，工程导线裕度9
+        public static byte Proj_tx { get; set; }//界面参数，跳线长度10
+        public static string Proj_jgb { get; set; }//界面参数，是否安装间隔棒11
+        public static byte Proj_page { get; set; }//界面参数，明细表页码12
+        public static double Proj_strmargin { get; set; }//界面参数，金具串重量裕度13
+        public static string Proj_abstract { get; set; }//界面参数，工程概况14
+
+        public static ushort Fzc_dx1 { get; set; }//界面参数，导线防振锤
+        public static ushort Fzc_dx2 { get; set; }//界面参数，导线防振锤
+        public static ushort Fzc_dx3 { get; set; }//界面参数，导线防振锤
+        public static ushort Fzc_dx4 { get; set; }//界面参数，导线防振锤
+        public static ushort Fzc_dx5 { get; set; }//界面参数，导线防振锤
+        public static ushort Fzc_bx1 { get; set; }//界面参数，普通地线防振锤
+        public static ushort Fzc_bx2 { get; set; }//界面参数，普通地线防振锤
+        public static ushort Fzc_bx3 { get; set; }//界面参数，普通地线防振锤
+        public static ushort Fzc_bx4 { get; set; }//界面参数，普通地线防振锤
+        public static ushort Fzc_bx5 { get; set; }//界面参数，普通地线防振锤
+        public static ushort Fzc_ox1 { get; set; }//界面参数，OPGW防振锤
+        public static ushort Fzc_ox2 { get; set; }//界面参数，OPGW防振锤
+        public static ushort Fzc_ox3 { get; set; }//界面参数，OPGW防振锤
+        public static ushort Fzc_ox4 { get; set; }//界面参数，OPGW防振锤
+        public static ushort Fzc_ox5 { get; set; }//界面参数，OPGW防振锤
+
+        public static ushort Jgb_cdj { get; set; }//界面参数，间隔棒次档距
+
+        public static ushort Opgw_strainsection { get; set; }//界面参数，OPGW耐张段长度1
+        public static double Opgw_towerhead { get; set; }//界面参数，OPGW塔头高度2
+        public static double Opgw_groundarm { get; set; }//界面参数，OPGW单侧地线横担长度3
+        public static double Opgw_clamp { get; set; }//界面参数，OPGW夹具4
+        public static double Opgw_margin { get; set; }//界面参数，OPGW线长裕度5
+        public static string Opgw_name { get; set; }//界面参数，OPGW盘号6
+
+        public static string Ins_nzmaterial { get; set; }//界面参数,耐张绝缘子材质
+        public static string Ins_nztype{ get; set; }//界面参数,耐张绝缘子型号
+        public static string Ins_nznum { get; set; }//界面参数,耐张绝缘子每联数量
+        public static string Ins_xcmaterial { get; set; }//界面参数,悬垂绝缘子材质
+        public static string Ins_xctype { get; set; }//界面参数,悬垂绝缘子型号
+        public static string Ins_xcnum { get; set; }//界面参数,悬垂绝缘子每肢数量
+        public static string Ins_txmaterial { get; set; }//界面参数,跳线串绝缘子材质
+        public static string Ins_txtype { get; set; }//界面参数,跳线串绝缘子型号
+        public static string Ins_txnum { get; set; }//界面参数,跳线串绝缘子每肢数量
+
+        public static string Tx_yesno1 { get; set; }//界面参数,是否需要跳线串1
+        public static string Tx_yesno2 { get; set; }//界面参数,是否需要跳线串2
+        public static string Tx_type1 { get; set; }//界面参数,跳线串1型号
+        public static string Tx_type2 { get; set; }//界面参数,跳线串2型号
+        public static string Tx_num1 { get; set; }//界面参数,跳线串1每塔串数
+        public static string Tx_num2 { get; set; }//界面参数,跳线串2每塔串数
+
+
+
+    }
+}

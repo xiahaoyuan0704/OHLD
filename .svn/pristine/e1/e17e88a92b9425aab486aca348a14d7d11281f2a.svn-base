@@ -1,0 +1,983 @@
+﻿using MySql.Data.MySqlClient;
+using OHLD.Common;
+using OHLD.Model;
+using OHLD.Model.Structure;
+using System;
+using System.Data;
+using System.Data.OleDb;//连接本地access数据库需要使用这个命名空间
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+using Excel = Microsoft.Office.Interop.Excel;
+
+namespace OHLD.UI
+{
+    public partial class TowerLoad : Form
+    {
+        public TowerLoad()
+        {
+            InitializeComponent();
+        }
+        private void TowerLoad_Load(object sender, EventArgs e)
+        {
+            StartTower.DropDownStyle = ComboBoxStyle.DropDownList;//让这个ComboBox控件只读
+            EndTower.DropDownStyle = ComboBoxStyle.DropDownList;//让这个ComboBox控件只读
+
+            Txstr.Minimum = 0;//设置跳线串数最大最小值
+            Txstr.Maximum = 4;
+            TxHammerWeight.Minimum = 0;//设置跳线串数最大最小值
+            TxHammerWeight.Maximum = 2000;
+
+            TyphoonArea.Items.Add("是");
+            TyphoonArea.Items.Add("否");
+            TyphoonArea.Text = "否";
+
+            Grh.Items.Add("A");
+            Grh.Items.Add("B");
+            Grh.Items.Add("C");
+            Grh.Items.Add("D");
+            Grh.Text = Global.CalPara.Grh;//地面粗糙度           
+
+            LineType.Items.Add("一类");
+            LineType.Items.Add("二类");
+            LineType.Items.Add("三类");
+
+            string query = "SELECT * FROM voltageid WHERE Voltage = @voltage AND Circuit = @circuit";
+            using (MySqlConnection connection01 = new MySqlConnection(Global.SQLConnectionString))
+            {                
+                MySqlCommand comm01 = new MySqlCommand(query, connection01);
+
+                try
+                {
+                    connection01.Open();
+                    comm01.Parameters.AddWithValue("@voltage", Global.Config.ProInf.ProjVoltage);
+                    comm01.Parameters.AddWithValue("@circuit", Global.Config.ProInf.ProjCircuit);
+                    using (MySqlDataReader dr1 = comm01.ExecuteReader())
+                    {
+                        if (dr1.Read())
+                        {
+                            Txstr.Value = Convert.ToInt16(dr1["Txstr"].ToString());
+                            TxHammerWeight.Value = Convert.ToInt16(dr1["TxHammerWeight"].ToString());                            
+                            LineType.Text = dr1["LineType"].ToString();
+                            DistanceMidToLow.Text = dr1["DistanceMidToLow"].ToString();
+                            XcStr.Value = Convert.ToInt16(dr1["XcStr"].ToString());
+                        }
+                    }
+                }
+                catch (MySqlException ex02)
+                {
+                    MessageBox.Show($"数据库操作出错：{ex02.Message}");
+                }
+                finally
+                {
+                    comm01.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                }
+            }
+
+            RearGroundWire.Items.Add("是");
+            RearGroundWire.Items.Add("否");
+            RearGroundWire.Text = "是";
+
+            FrontGroundWire.Items.Add("是");
+            FrontGroundWire.Items.Add("否");
+            FrontGroundWire.Text = "是";
+
+            XcStr.Minimum = 1;//设置导线悬垂串数最大最小值
+            XcStr.Maximum = 2;
+            XcStr.Value = 2;
+            if (Global.Config.ProInf.ProjVoltage.Contains('±'))
+            { XcStr.Value = 1; }
+
+            // 5 连接本地数据库，填写杆塔明细表相关参数
+            query = "SELECT * FROM towerload_projdata";
+            using (OleDbConnection connection01 = new OleDbConnection(Global.LocalConnectionString))
+            {
+                OleDbCommand comm01 = new OleDbCommand(query, connection01);
+                try
+                {
+                    connection01.Open();
+                    DataTable dataTable = new DataTable();
+                    OleDbDataAdapter adapter = new OleDbDataAdapter(comm01);
+                    adapter.Fill(dataTable);
+                    ProjData.DataSource = dataTable;
+                    ProjData.AlternatingRowsDefaultCellStyle.BackColor = Color.AliceBlue; // 设置行交替色
+                    ProjData.ColumnHeadersDefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter; //设置表头文字居中对齐
+
+                }
+                catch (MySqlException ex02)
+                {
+                    MessageBox.Show($"操作出错：{ex02.Message}");
+                }
+                finally
+                {
+                    comm01.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                }
+            }
+            StartTower.Items.Clear();
+
+            // 确保DataGridView至少有数据
+            if (ProjData.Rows.Count > 1)
+            {
+                // 遍历从第2行到第10行
+                for (int i = 1; i < ProjData.Rows.Count-1; i++)//因为第一个和最后一个塔缺少相邻塔的数据，所以无法开荷载，所以i不是从零开始的，也不是到最后一个塔结束的
+                {
+                    // 假设第二列的数据是你想要添加到ComboBox的
+                    string cellValue = ProjData.Rows[i].Cells[0].Value.ToString();
+
+                    // 添加到ComboBox
+                    StartTower.Items.Add(cellValue);
+                    EndTower.Items.Add(cellValue);
+                }
+                    StartTower.Text = StartTower.Items[0].ToString();
+                    EndTower.Text = EndTower.Items[0].ToString();
+            }
+        }
+        private void StartTower_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (StartTower.Text!="")
+            { EndTower.Text = StartTower.Text; }
+        }
+
+
+        private void Start_Click(object sender, EventArgs e)
+        {
+            //1判断数据表里到底有几行数据，如果ProjData有三行或三行以上数据才能开始计算，否则就要退出
+            if (ProjData.Rows.Count <= 2)
+            {
+                MessageBox.Show($"至少导入三个塔才能进行荷载计算，请重新导入数据");
+                return;
+            }
+
+            //2判断起始塔号和终止他号谁先谁后，如果终止塔号在起始塔号前面，就要提示并退出
+            int StarttowerNum = 0;            
+            for (int i = 1; i <= ProjData.Rows.Count - 1; i++)
+            {
+                if (StartTower.Text == ProjData.Rows[i].Cells[0].Value.ToString())
+                { StarttowerNum = i;
+                    break;
+                }
+            }
+            int EndtowerNum = 0;
+            for (int i = 1; i <= ProjData.Rows.Count - 1; i++)
+            {
+                if (EndTower.Text == ProjData.Rows[i].Cells[0].Value.ToString())
+                {
+                    EndtowerNum = i;
+                    break; }
+            }
+            if(StarttowerNum>EndtowerNum)
+            { 
+                MessageBox.Show($"终算塔号必须在起算塔号前面，请重新选择起算塔号或终算塔号！");
+                return;
+            }
+
+            //3 先下载到本地一个excel模板，写入基本的工程参数.接下来的批量计算均以这个模板为基础，修改、复制、另存
+            string query = $"SELECT * FROM files_mb WHERE 文件名 = @towerloadmodel";
+            string fileNameSource = "MB_安徽院批量开杆塔荷载模板.xlsx";//源头数据
+            string outputPath = System.IO.Path.Combine(System.Environment.CurrentDirectory, $"{fileNameSource}");
+
+            using (MySqlConnection connection = new MySqlConnection(Global.SQLConnectionString))
+            {
+                try
+                {
+                    using (MySqlCommand command = new MySqlCommand(query, connection))
+                    {
+                        command.Parameters.AddWithValue("@towerloadmodel", fileNameSource);
+                        connection.Open();
+                        using (MySqlDataReader dr = command.ExecuteReader())
+                        {
+                            if (dr.Read())
+                            {
+                                byte[] fileData = (byte[])dr["二进制数据"];
+                                System.IO.File.WriteAllBytes(outputPath, fileData);
+                                Excel.Application xlApp = new Excel.Application();
+                                Excel.Workbook xlWorkBook = xlApp.Workbooks.Open(outputPath);//打开这个excel表格，
+                                Excel.Worksheet xlWorkSheet01 = xlWorkBook.Sheets["杆塔荷载"];
+                                object misValue = System.Reflection.Missing.Value;
+
+                                //打开这个excel表格，开始写入基本的工程参数
+                                xlWorkSheet01.Cells[4, 4].Value = Global.Config.ProInf.ProjName; //工程名称
+                                xlWorkSheet01.Cells[7, 4].Value = Global.Config.ProInf.ProjNum; //工程号
+                                xlWorkSheet01.Cells[34, 5].Value = Global.Username;//计算人
+
+                                if (Global.CalPara.CodeVersion == "DLT 5582-2020") //如果采用新国标DLT 5582-2020计算
+                                { xlWorkSheet01.Cells[16, 4].Value = "DL/T 5551-2018《架空输电线路荷载规范》、DLT 5582-2020《架空输电线路电气设计规范》等"; }
+                                else
+                                { xlWorkSheet01.Cells[16, 4].Value = "GB 50545-2010《110kV~750kV架空输电线路设计规范》等"; }
+
+                                xlWorkSheet01.Cells[44, 3].Value = Global.Config.ProInf.ProjVoltage; //电压等级
+                                xlWorkSheet01.Cells[48, 3].Value = Global.Config.ProInf.ProjCircuit; //回路
+                                xlWorkSheet01.Cells[49, 3].Value = Global.Config.ProInf.ProjPhase; //相数
+                                xlWorkSheet01.Cells[50, 3].Value = Global.Config.ProInf.ProjOpgw + Global.Config.ProInf.ProjGroundwire;//地线根数是普通地线+光缆
+
+                                xlWorkSheet01.Cells[86, 1].Value = TyphoonArea.Text; //是否处于沿海受台风影响地区
+                                xlWorkSheet01.Cells[86, 4].Value = Global.CalPara.TxG; //重力加速度
+                                xlWorkSheet01.Cells[86, 5].Value = Grh.Text; //地面粗糙度类别
+                                xlWorkSheet01.Cells[86, 6].Value = RearGroundWire.Text; //后侧地线是否参与计算
+                                xlWorkSheet01.Cells[86, 7].Value = FrontGroundWire.Text; //地面粗糙度类别
+                                xlWorkSheet01.Cells[86, 8].Value = LineType.Text; //线路重要等级
+                                xlWorkSheet01.Cells[86, 9].Value = DistanceMidToLow.Text; //线路平均中下导线垂距
+                                xlWorkBook.Save();
+                                xlWorkBook.Close(false, misValue, misValue);//能写好的基础数据写好以后，关闭这个excel表
+                                xlApp.Quit();
+                                xlWorkSheet01 = null;
+                                xlWorkBook = null;
+                                xlApp = null;
+                            }
+                            else
+                            {
+                                MessageBox.Show($"云端数据库中没有找到名为“MB_安徽院批量开杆塔荷载模板.xlsx”的模板文件。");
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"An error occurred: {ex.Message}");
+                }
+            }
+
+            OHLD.UI.ProgressBarForm progressForm = new OHLD.UI.ProgressBarForm();//对进度条重新实例化，如没这一句则重复操作时会报错。    
+            progressForm.Show();
+            //4开始杆塔荷载计算☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆☆
+            string TowerTypeStr = "";
+            bool judjement_TowerDesignModel = true;//这个布尔型变量用于判断录入到本地数据库中的杆塔数据，里面是不是有这个塔型
+            for (int i= StarttowerNum; i<= EndtowerNum; i++)
+            {
+                //4.1做个判断，如果塔型中写的是1，则是直线塔，如果塔型中写的是2，则是耐张塔，放在变量TowerType内，开荷载后作为荷载表的文件名的一部分使用
+                if (ProjData.Rows[i].Cells[1].Value.ToString() == "1")
+                    { TowerTypeStr = "_直线塔";}
+                else
+                {
+                    if (ProjData.Rows[i].Cells[1].Value.ToString() == "2")
+                    { TowerTypeStr = "_耐张塔"; }
+                }
+
+                //4.2提取具体塔型，以便在本地数据库towerload_towermodle中找到有没有录入这个塔                
+                string TowerDesignModel = ProjData.Rows[i].Cells[2].Value.ToString();//指的是杆塔具体型号
+                query = "SELECT * FROM towerload_towermodle WHERE TowerDesignModel = @TowerDesignModel";
+                
+                using (OleDbConnection connection = new OleDbConnection(Global.LocalConnectionString)) // 在本地数据库towerload_towermodle中查找有没有录入这个塔型的数据
+                {
+                    OleDbCommand comm01 = new OleDbCommand(query, connection);
+                    try
+                    {
+                        connection.Open();
+                        comm01.Parameters.AddWithValue("@TowerDesignModel", TowerDesignModel); 
+                        using (OleDbDataReader dr1 = comm01.ExecuteReader())
+                        {
+                            if (dr1.Read())
+                            {
+                                Excel.Application xlApp = new Excel.Application();
+                                Excel.Workbook xlWorkBook = xlApp.Workbooks.Open(outputPath);//打开这个excel表格，
+                                Excel.Worksheet xlWorkSheet01 = xlWorkBook.Sheets["杆塔荷载"];
+                                Excel.Worksheet xlWorkSheet02 = xlWorkBook.Sheets["工程数据"];
+                                Excel.Worksheet xlWorkSheet03 = xlWorkBook.Sheets["荷载结果"];
+                                object misValue = System.Reflection.Missing.Value;
+
+                                xlWorkSheet01.Cells[39, "D"].Value = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");//加入生成表格的时间
+                                
+                             // 填写"工程数据"表相关内容，输出查询结果
+                                for (int j = 0; j <= 59; j++)
+                                {
+                                    if (ProjData.Rows[i].Cells[j].Value.ToString() != "")
+                                    { xlWorkSheet02.Cells[2, j + 1].Value = ProjData.Rows[i - 1].Cells[j].Value.ToString(); }
+                                    if (ProjData.Rows[i + 1].Cells[j].Value.ToString() != "")
+                                    { xlWorkSheet02.Cells[3, j + 1].Value = ProjData.Rows[i].Cells[j].Value.ToString(); }
+                                    if (ProjData.Rows[i + 2].Cells[j].Value.ToString() != "")
+                                    { xlWorkSheet02.Cells[4, j + 1].Value = ProjData.Rows[i + 1].Cells[j].Value.ToString(); }
+                                }
+
+                                // 填写"杆塔荷载"单元格相关内容，输出查询结果
+                                if (dr1["PlanHs"].ToString() != "")//规划水平档距，单位m
+                                {
+                                    xlWorkSheet01.Cells[45, 8].Value = Convert.ToDouble(dr1["PlanHs"].ToString()); 
+                                }
+                                if (dr1["PlanVs"].ToString() != "")//规划垂直档距，单位m
+                                {
+                                    xlWorkSheet01.Cells[48, 8].Value = Convert.ToDouble(dr1["PlanVs"].ToString()); 
+                                }
+                                xlWorkSheet01.Cells[43, 3].Value = ProjData.Rows[i].Cells[0].Value.ToString();//杆塔编号
+                                int wire_arm_layer = 1;//导线横担层数
+                                if (dr1["WiresDisMid_Low"].ToString() != "" && Convert.ToDouble(dr1["WiresDisMid_Low"].ToString()) != 0)
+                                {
+                                    xlWorkSheet01.Cells[53, 3].Value = Convert.ToDouble(dr1["WiresDisMid_Low"].ToString()); //中下导线距m
+                                    wire_arm_layer = 2;
+                                }
+                                if (dr1["WiresDisUp_Low"].ToString() != "" && Convert.ToDouble(dr1["WiresDisUp_Low"].ToString()) != 0)
+                                {
+                                    xlWorkSheet01.Cells[52, 3].Value = Convert.ToDouble(dr1["WiresDisUp_Low"].ToString()); //上下导线距m
+                                    wire_arm_layer = wire_arm_layer+1;//导线横担层数
+                                    xlWorkSheet01.Cells[55, 3].Value = Convert.ToDouble(dr1["WiresDisGroung_Up"].ToString()) + Convert.ToDouble(dr1["WiresDisUp_Low"].ToString()); //如果有上相，就地线支架+上相对下相距离
+                                }
+                                else
+                                {
+                                    xlWorkSheet01.Cells[55, 3].Value = Convert.ToDouble(dr1["WiresDisGroung_Up"].ToString()) + Convert.ToDouble(dr1["WiresDisMid_Low"].ToString()); //如果没有上相，就地线支架+中相对下相距离
+                                }
+                                xlWorkSheet01.Cells[51, 3].Value = wire_arm_layer;//最终确定导线横担层数，填写到表里
+
+                                //查询导地线参数，给66到69行的导地线参数及其防护金具等参数赋值
+                                for (int j = 66; j<=69;j++) 
+                                {                                    
+                                    
+                                    if (xlWorkSheet01.Cells[j, 3].Value != "0") //EXCEL表里用的函数是：INDEX(工程数据!S:S,MATCH($C$43,工程数据!$A:$A,0)-1)，如果为空，则单元格里显示0
+                                    {
+                                        if(j==66 || j == 67)
+                                        {
+                                            xlWorkSheet01.Cells[j, "R"].Value = Global.CalPara.DRlen; //将导线过牵引长度写入表4中
+                                        }
+                                        else
+                                        {
+                                            xlWorkSheet01.Cells[j, "R"].Value = Global.CalPara.BRlen; //将地线过牵引长度写入表4中
+                                        }
+                                        xlWorkSheet01.Cells[j, "S"].Value = Global.CalPara.Rtemp;//将导地线过牵引温度写入表4中
+
+                                        string wiretype = xlWorkSheet01.Cells[j, 3].Value;
+                                        string query01 = "SELECT * FROM wire WHERE name = @wiretype";//找到金具串具体型号为.Cells(i, "A").Value的对应行的数据
+                                        using (MySqlConnection connection01 = new MySqlConnection(Global.SQLConnectionString)) // 在本地数据库towerload_towermodle中查找有没有录入这个塔型的数据
+                                        {
+                                            MySqlCommand comm001 = new MySqlCommand(query01, connection01);
+                                            try
+                                            {
+                                                connection01.Open();
+                                                comm001.Parameters.AddWithValue("@wiretype", wiretype);
+                                                using (MySqlDataReader dr2 = comm001.ExecuteReader())
+                                                {
+                                                    if (dr2.Read())
+                                                    {
+                                                        xlWorkSheet01.Cells[j, "E"].Value = dr2["diameter"].ToString();//直径
+                                                        xlWorkSheet01.Cells[j, "F"].Value = dr2["weight"].ToString();//单位质量
+                                                        xlWorkSheet01.Cells[j, "Q"].Value = dr2["coolvalue"].ToString();//新线降温值
+
+                                                        if (j == 66) //后侧导线
+                                                        { xlWorkSheet01.Cells[j + 216, "D"].Value = "=" + Convert.ToDouble(dr2["RTS"].ToString()) + "*0.95*$D$66/$H$66"; }
+                                                        if (j == 67) //前侧导线
+                                                        { xlWorkSheet01.Cells[j + 216, "D"].Value = "=" + Convert.ToDouble(dr2["RTS"].ToString()) + "*0.95*$D$67/$H$67"; }
+
+                                                        if (j == 68 && xlWorkSheet01.Cells[86, 6].Value == "是") //后侧地线
+                                                        {
+                                                            xlWorkSheet01.Cells[j + 216, "D"].Value = "=MAX(C239:H239)";
+                                                        }
+                                                        else
+                                                        {
+                                                            if (j == 68 && xlWorkSheet01.Cells[86, 6].Value == "否") //后侧地线
+                                                            { xlWorkSheet01.Cells[j + 216, "D"].Value = 0; }
+                                                        }
+                                                        if (j == 69 && xlWorkSheet01.Cells[86, 7].Value == "是")  //前侧地线
+                                                        {
+                                                            xlWorkSheet01.Cells[j + 216, "D"].Value = "=MAX(C249:H249)";
+                                                        }
+                                                        else
+                                                        {
+                                                            if (j == 69 && xlWorkSheet01.Cells[86, 7].Value == "否") //后侧地线
+                                                            { xlWorkSheet01.Cells[j + 216, "D"].Value = 0; }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            catch (Exception ex)
+                                            {
+                                                MessageBox.Show($"An error occurred: {ex.Message}");
+                                            }
+                                        }
+
+                                        query01 = "SELECT * FROM hardware_protective WHERE 适用导线 = @wiretype AND 类别 = @Hammer";
+                                        using (MySqlConnection connection01 = new MySqlConnection(Global.SQLConnectionString)) // 在本地数据库towerload_towermodle中查找有没有录入这个塔型的数据
+                                        {
+                                            MySqlCommand comm001 = new MySqlCommand(query01, connection01);
+                                            try
+                                            {
+                                                connection01.Open();
+                                                comm001.Parameters.AddWithValue("@wiretype", wiretype);
+                                                comm001.Parameters.AddWithValue("@Hammer", "防振锤");
+                                                using (MySqlDataReader dr2 = comm001.ExecuteReader())
+                                                {
+                                                    if (dr2.Read())
+                                                    {
+                                                        xlWorkSheet01.Cells[j, "J"].Value = dr2["型号"].ToString();
+                                                        xlWorkSheet01.Cells[j, "K"].Value = dr2["质量"].ToString();
+                                                    }
+                                                }
+                                            }
+                                            catch (Exception ex)
+                                            {
+                                                MessageBox.Show($"An error occurred: {ex.Message}");
+                                            }
+                                        }
+
+                                        string wiretype01 = Convert.ToString(xlWorkSheet01.Cells[j, 4].Value) + "*" + wiretype; //形成类似“4*JL/G1A-63045”这样的字符串
+
+                                        query01 = "SELECT * FROM hardware_protective WHERE 适用导线 = @wiretype AND 类别 = @SpacerBar";
+                                        using (MySqlConnection connection01 = new MySqlConnection(Global.SQLConnectionString)) // 在本地数据库towerload_towermodle中查找有没有录入这个塔型的数据
+                                        {
+                                            MySqlCommand comm001 = new MySqlCommand(query01, connection01);
+                                            try
+                                            {
+                                                connection01.Open();
+                                                comm001.Parameters.AddWithValue("@wiretype", wiretype01);
+                                                comm001.Parameters.AddWithValue("@SpacerBar", "导线间隔棒");
+                                                using (MySqlDataReader dr2 = comm001.ExecuteReader())
+                                                {
+                                                    if (dr2.Read())
+                                                    {
+                                                        xlWorkSheet01.Cells[j, "M"].Value = dr2["型号"].ToString();
+                                                        xlWorkSheet01.Cells[j, "N"].Value = dr2["质量"].ToString();
+                                                    }
+                                                }
+                                            }
+                                            catch (Exception ex)
+                                            {
+                                                MessageBox.Show($"An error occurred: {ex.Message}");
+                                            }
+                                        }
+
+                                    }
+                                }
+                                //金具串数量、是否需要重锤等参数
+                                if (ProjData.Rows[i].Cells[1].Value.ToString() == "2")//如果是耐张塔
+                                {
+                                    xlWorkSheet01.Cells[73, 3].Value = 0;//悬垂串数
+                                    xlWorkSheet01.Cells[74, 3].Value = 0; //悬垂串数
+                                    xlWorkSheet01.Cells[75, 3].Value = 0; //悬垂串数
+
+                                    xlWorkSheet01.Cells[78, 3].Value = Txstr.Text; //上相每相跳线串数
+                                    xlWorkSheet01.Cells[79, 3].Value = Txstr.Text; //中相每相跳线串数
+                                    xlWorkSheet01.Cells[80, 3].Value = Txstr.Text; //下相每相跳线串数
+
+                                    xlWorkSheet01.Cells[80, "T"].Value = TxHammerWeight.Text ; //下项跳线串重锤片质量，上相和中相的重锤靠excel中的公式
+
+                                }
+                                else //如果是直线塔，跳线串数就填写0，悬垂串的重锤要体现出来
+                                {
+                                    xlWorkSheet01.Cells[73, 3].Value = XcStr.Text; //悬垂串数
+                                    xlWorkSheet01.Cells[74, 3].Value = XcStr.Text; //悬垂串数
+                                    xlWorkSheet01.Cells[75, 3].Value = XcStr.Text; //悬垂串数
+
+                                    xlWorkSheet01.Cells[78, 3].Value = 0; //跳线串数
+                                    xlWorkSheet01.Cells[79, 3].Value = 0; //跳线串数
+                                    xlWorkSheet01.Cells[80, 3].Value = 0; //跳线串数
+
+                                    if (ProjData.Rows[i].Cells[51].Value.ToString() != "" && ProjData.Rows[i].Cells[51].Value.ToString() !="0")//如果有悬垂串重锤片的话
+                                    {
+                                        string wiretype01 = ProjData.Rows[i].Cells[20].Value.ToString()+"*" + ProjData.Rows[i].Cells[18].Value.ToString();
+                                        string query01 = "SELECT * FROM hardware_protective WHERE 适用导线 = @wiretype AND 类别 = @hammer";
+                                        using (MySqlConnection connection01 = new MySqlConnection(Global.SQLConnectionString)) // 在云端数据库查询数据
+                                        {
+                                            MySqlCommand comm001 = new MySqlCommand(query01, connection01);
+                                            try
+                                            {
+                                                connection01.Open();
+                                                comm001.Parameters.AddWithValue("@wiretype", wiretype01);
+                                                comm001.Parameters.AddWithValue("@hammer", "悬垂串用重锤片");
+                                                using (MySqlDataReader dr2 = comm001.ExecuteReader())
+                                                {
+                                                    if (dr2.Read())
+                                                    {
+                                                        xlWorkSheet01.Cells[75, "T"].Value = Convert.ToDouble(dr2["质量"].ToString()) * Convert.ToDouble(ProjData.Rows[i].Cells[51].Value.ToString());
+                                                    }
+                                                }
+                                            }
+                                            catch (Exception ex)
+                                            {
+                                                MessageBox.Show($"An error occurred: {ex.Message}");
+                                            }
+                                        }   
+                                    }
+                                }
+
+                                //查询并计算金具串参数
+                                for (int j = 73; j <= 83;j++) 
+                                {                                     
+                                    if (Convert.ToString(xlWorkSheet01.Cells[j, "D"].Value) != "") //这个if的意思是，如果是耐张，则悬垂串是没有数据的，如果是直线则耐张串是没有数据的
+                                    {
+                                        string strtype = xlWorkSheet01.Cells[j, "D"].Value;
+                                        double strangle = 0;
+                                        if (Convert.ToString(xlWorkSheet01.Cells[j, "E"].Value) != "")
+                                        {
+                                            strangle = Convert.ToDouble(xlWorkSheet01.Cells[j, "E"].Value); 
+                                        }
+                                        string insmaterial = Convert.ToString(xlWorkSheet01.Cells[j, "F"].Value);
+                                        string instype = Convert.ToString(xlWorkSheet01.Cells[j, "G"].Value);
+                                        int insnum = Convert.ToInt16(xlWorkSheet01.Cells[j, "H"].Value);
+                                        object[] strweight = new object[11];
+                                        strweight = new StrWeight().strweight(strtype, strangle, insmaterial, instype, insnum); //调用方法strweight，这个方法写在模块的StrWeight里
+
+                                        for (int m = 0; m <= 10; m++) //直接写.Cells(i, "I").Resize(1, 12).Value = zstr不行，因为这样搞出来的每个单元格里不是数字，是文本。
+                                        {
+                                            xlWorkSheet01.Cells[j, "I"].Offset(0, m).Value = strweight[m];
+                                        }
+                                            xlWorkSheet01.Cells[j, "I"].Offset(0, 12).Value = strweight[11]; //这个zstr(11)里面是字符串，用Val不行，所以单独写出来的
+                                    }
+                                }
+                                //查询并计算前后侧气象条件，如果前后侧气象条件一致，则计算一个即可
+                                int TowerType = Convert.ToInt16(ProjData.Rows[i].Cells[1].Value.ToString()); //本塔塔型：1或2
+                                string terrain = ProjData.Rows[i].Cells[9].Value.ToString(); //本塔地形
+
+                                string weathername01 = "";
+                                string wirename01 = "";
+                                double Hjz01 = 0;
+                                double fsafety01 =0; //☆3安全系数
+                                double everydaytension01 =0; //☆4平均运行张力百分比
+                                double lr01 =0; //☆5代表档距，因为这里是计算的这个塔的平均档距，所以采用这个塔的水平档距当做代表档距进行计算
+                                int fls01 = 0;
+
+                                string weathername02 = "";
+                                string wirename02 = "";
+                                double Hjz02 = 0;
+                                double fsafety02 = 0; //☆3安全系数
+                                double everydaytension02 = 0; //☆4平均运行张力百分比
+                                double lr02 = 0; //☆5代表档距，因为这里是计算的这个塔的平均档距，所以采用这个塔的水平档距当做代表档距进行计算
+                                int fls02 = 0;
+                                WeatherCondition weatherS= new WeatherCondition();
+                                ResultOfCalTension Tcalculate_1 = new ResultOfCalTension();
+
+                                if (ProjData.Rows[i - 1].Cells[18].Value.ToString() != "") //后侧导线对应气象区计算，当然这里得有导线（也不排除没有导线的情况，比如终端，后侧就是没有导线），下面的参数才有意义
+                                {
+                                    weathername01 = ProjData.Rows[i - 1].Cells[8].Value.ToString();//后侧气象区名称
+                                    wirename01 = ProjData.Rows[i - 1].Cells[18].Value.ToString();//后侧导线名称
+                                    Conductor wirename = Global.dbSystem.GetDataTable("SELECT * FROM wire WHERE name = '" + wirename01 + "'", null).ToSingleModel<Conductor>();//1后侧导线名称
+
+                                    Hjz01 = Convert.ToDouble(ProjData.Rows[i - 1].Cells[16].Value.ToString());//后侧导线计算平均对地高度
+                                    fsafety01 = Convert.ToDouble(ProjData.Rows[i - 1].Cells[21].Value.ToString()); //☆3安全系数
+                                    everydaytension01 = Convert.ToDouble(ProjData.Rows[i - 1].Cells[22].Value.ToString()); //☆4平均运行张力百分比
+                                    lr01 = Convert.ToDouble(ProjData.Rows[i - 1].Cells[7].Value.ToString()); //☆5代表档距，因为这里是计算的这个塔的平均档距，所以采用这个塔的水平档距当做代表档距进行计算
+                                    fls01 = Convert.ToInt16(ProjData.Rows[i - 1].Cells[20].Value.ToString()); //后侧导线分裂数
+
+                                    weatherS = WeatherCondition.GetWeatherCondition(weathername01, wirename.coolvalue, Grh.Text, Hjz01);//2调用WeatherCondition，这个方法写在模块的weatherCondition里
+                                    
+                                    Tcalculate_1 = CalFunction.Tcalculate(wirename, weatherS, fsafety01, everydaytension01, lr01, weatherS.calweather[2]);//weatherS.calweather[2]是最大风工况
+                                    xlWorkSheet01.Cells[94, "F"].Value = "=$F$66*$D$86/2/" + Tcalculate_1 + "*$I$45^2/4";// 导线最大风工况下弧垂计算结束--
+
+                                    xlWorkSheet01.Cells[113, 3].Value = weatherS.calweather[3].Temperature;//覆冰工况，气温
+                                    xlWorkSheet01.Cells[114, 3].Value = weatherS.calweather[3].WindSpeed; //覆冰工况，风速
+                                    xlWorkSheet01.Cells[115, 3].Value = weatherS.calweather[3].IceValue; //覆冰工况，冰厚
+
+                                    xlWorkSheet01.Cells[113, 4].Value = weatherS.calweather[2].Temperature; //最大风工况，气温
+                                    //xlWorkSheet01.Cells[.Cells(114, 4].Value = weatherS.calweather[2].WindSpeed;  //最大风工况，风速，这个不需要体现，因为杆塔荷载和力学计算计算原则不同
+                                    xlWorkSheet01.Cells[115, 4].Value = weatherS.calweather[2].IceValue;  //最大风工况，冰厚
+
+                                    xlWorkSheet01.Cells[113, 5].Value = weatherS.calweather[0].Temperature;  //最低气温工况，气温
+                                    xlWorkSheet01.Cells[114, 5].Value = weatherS.calweather[0].WindSpeed;  //最低气温工况，风速
+                                    xlWorkSheet01.Cells[115, 5].Value = weatherS.calweather[0].IceValue;  //最低气温工况，冰厚
+
+                                    xlWorkSheet01.Cells[113, 6].Value = weatherS.calweather[5].Temperature;  //安装工况，气温
+                                    xlWorkSheet01.Cells[114, 6].Value = weatherS.calweather[5].WindSpeed; //安装工况，风速
+                                    xlWorkSheet01.Cells[115, 6].Value = weatherS.calweather[5].IceValue; //安装工况，冰厚
+
+                                    xlWorkSheet01.Cells[113, 7].Value = weatherS.calweather[10].Temperature; //V=5m/s工况，气温
+                                    xlWorkSheet01.Cells[114, 7].Value = weatherS.calweather[10].WindSpeed; //V=5m/s工况，风速
+                                    xlWorkSheet01.Cells[115, 7].Value = weatherS.calweather[10].IceValue; //V=5m/s工况，冰厚
+
+                                    xlWorkSheet01.Cells[113, 8].Value = weatherS.calweather[12].Temperature;//断线工况，气温
+                                    xlWorkSheet01.Cells[114, 8].Value = weatherS.calweather[12].WindSpeed;//断线工况，风速
+                                    xlWorkSheet01.Cells[115, 8].Value = weatherS.calweather[12].IceValue; //断线工况，冰厚
+
+                                    xlWorkSheet01.Cells[113, 10].Value = weatherS.calweather[15].Temperature; //舞动工况，气温
+                                    xlWorkSheet01.Cells[114, 10].Value = weatherS.calweather[15].WindSpeed; //舞动工况，风速
+                                    xlWorkSheet01.Cells[115, 10].Value = weatherS.calweather[15].IceValue; //舞动工况，冰厚
+
+                                    //断线张力百分比的计算
+                                    xlWorkSheet01.Cells[257, "D"].Value=DisconnectTen(TowerType, weathername01, terrain, fls01);//调用断线张力百分比选择方法
+                                    xlWorkSheet01.Cells[257, "E"].Value = DUnbalancedIceTen(TowerType, weathername01, LineType.Text);//调用覆冰不不平衡张力百分比选择方法
+
+                                }
+
+
+                                if (ProjData.Rows[i].Cells[18].Value.ToString() != "") //前侧导线对应气象区计算，当然这里得有导线，下面的参数才有意义，如果没有数据，则采用INDEX(工程数据!S:S,MATCH($C$43,工程数据!$A:$A,0)-1)，单元格里显示是0
+                                {
+                                    weathername02 = ProjData.Rows[i].Cells[8].Value.ToString();//前侧气象区名称
+                                    wirename02 = ProjData.Rows[i].Cells[18].Value.ToString();//前侧导线名称
+                                    Conductor wirename = Global.dbSystem.GetDataTable("SELECT * FROM wire WHERE name = '" + wirename02 + "'", null).ToSingleModel<Conductor>();
+
+                                    Hjz02 = Convert.ToDouble(ProjData.Rows[i].Cells[16].Value.ToString());//前侧导线计算平均对地高度
+                                    fsafety02 = Convert.ToDouble(ProjData.Rows[i].Cells[21].Value.ToString()); //☆3前侧安全系数
+                                    everydaytension02 = Convert.ToDouble(ProjData.Rows[i].Cells[22].Value.ToString()); //☆4前侧平均运行张力百分比
+                                    lr02 = Convert.ToDouble(ProjData.Rows[i].Cells[7].Value.ToString()); //☆5前侧代表档距，因为这里是计算的这个塔的平均档距，所以采用这个塔的水平档距当做代表档距进行计算
+                                    fls02 = Convert.ToInt16(ProjData.Rows[i].Cells[20].Value.ToString()); //前侧导线分裂数
+
+                                    if (weathername01 == "" || weathername01 != weathername02)//如果前侧气象区为空，或者后侧气象区与前侧气象区不一样
+                                    {
+                                        weatherS = WeatherCondition.GetWeatherCondition(weathername02, wirename.coolvalue, Grh.Text, Hjz02);//调用WeatherCondition，这个方法写在模块的weatherCondition里
+                                        Tcalculate_1 = CalFunction.Tcalculate(wirename, weatherS, fsafety02, everydaytension02, lr02, weatherS.calweather[2]);//weatherS.calweather[2]是最大风工况
+                                        xlWorkSheet01.Cells[94, "F"].Value = "=$F$67*$D$86/2/" + Tcalculate_1 + "*$I$45^2/4";// 导线最大风工况下弧垂计算结束--
+                                    }
+
+                                    xlWorkSheet01.Cells[121, 3].Value = weatherS.calweather[3].Temperature;//覆冰工况，气温
+                                    xlWorkSheet01.Cells[122, 3].Value = weatherS.calweather[3].WindSpeed; //覆冰工况，风速
+                                    xlWorkSheet01.Cells[123, 3].Value = weatherS.calweather[3].IceValue; //覆冰工况，冰厚
+
+                                    xlWorkSheet01.Cells[121, 4].Value = weatherS.calweather[2].Temperature; //最大风工况，气温
+                                    //xlWorkSheet01.Cells[.Cells(122, 4].Value = weatherS.calweather[2].WindSpeed;  //最大风工况，风速，这个不需要体现，因为杆塔荷载和力学计算计算原则不同
+                                    xlWorkSheet01.Cells[123, 4].Value = weatherS.calweather[2].IceValue;  //最大风工况，冰厚
+
+                                    xlWorkSheet01.Cells[121, 5].Value = weatherS.calweather[0].Temperature;  //最低气温工况，气温
+                                    xlWorkSheet01.Cells[122, 5].Value = weatherS.calweather[0].WindSpeed;  //最低气温工况，风速
+                                    xlWorkSheet01.Cells[123, 5].Value = weatherS.calweather[0].IceValue;  //最低气温工况，冰厚
+
+                                    xlWorkSheet01.Cells[121, 6].Value = weatherS.calweather[5].Temperature;  //安装工况，气温
+                                    xlWorkSheet01.Cells[122, 6].Value = weatherS.calweather[5].WindSpeed; //安装工况，风速
+                                    xlWorkSheet01.Cells[123, 6].Value = weatherS.calweather[5].IceValue; //安装工况，冰厚
+
+                                    xlWorkSheet01.Cells[121, 7].Value = weatherS.calweather[10].Temperature; //V=5m/s工况，气温
+                                    xlWorkSheet01.Cells[122, 7].Value = weatherS.calweather[10].WindSpeed; //V=5m/s工况，风速
+                                    xlWorkSheet01.Cells[123, 7].Value = weatherS.calweather[10].IceValue; //V=5m/s工况，冰厚
+
+                                    xlWorkSheet01.Cells[121, 8].Value = weatherS.calweather[12].Temperature;//断线工况，气温
+                                    xlWorkSheet01.Cells[122, 8].Value = weatherS.calweather[12].WindSpeed;//断线工况，风速
+                                    xlWorkSheet01.Cells[123, 8].Value = weatherS.calweather[12].IceValue; //断线工况，冰厚
+
+                                    xlWorkSheet01.Cells[121, 10].Value = weatherS.calweather[15].Temperature; //舞动工况，气温
+                                    xlWorkSheet01.Cells[122, 10].Value = weatherS.calweather[15].WindSpeed; //舞动工况，风速
+                                    xlWorkSheet01.Cells[123, 10].Value = weatherS.calweather[15].IceValue; //舞动工况，冰厚
+
+
+                                    //断线张力百分比的计算
+                                    if (weathername01 != "" && weathername01 == weathername02 && fls01 == fls02)//如果后侧气象区不为空，且后侧气象区与前侧气象区一样,且后侧分裂数与前侧分裂数一样
+                                    {
+                                        xlWorkSheet01.Cells[272, "D"].Value = "=D257";
+                                    }
+                                    else//如果后侧没有算、或者前侧和后侧的气象区、分裂数有一个不一样，那就要再算一次
+                                    {
+                                        xlWorkSheet01.Cells[272, "D"].Value = DisconnectTen(TowerType, weathername02, terrain, fls02);//调用断线张力百分比选择方法
+                                    }
+
+                                    //覆冰不不平衡张力百分比的计算
+                                    if (weathername01 != "" && weathername01 == weathername02)//如果后侧气象区不为空，且后侧气象区与前侧气象区一样
+                                    {
+                                        xlWorkSheet01.Cells[272, "E"].Value = "=E257";
+                                    }
+                                    else//如果后侧没有算、或者前侧和后侧的气象区不一样，那就要再算一次
+                                    {
+                                        xlWorkSheet01.Cells[272, "E"].Value = DUnbalancedIceTen(TowerType, weathername02, LineType.Text);//调用覆冰不不平衡张力百分比选择方法
+                                    }
+
+
+
+
+
+
+
+
+
+
+                                }
+
+                                if (ProjData.Rows[i - 1].Cells[33].Value.ToString() != "") //后侧地线覆冰不平衡张力计算；弧垂计算
+                                {
+                                    weathername01 = ProjData.Rows[i - 1].Cells[8].Value.ToString();//后侧气象区名称
+                                    wirename01 = ProjData.Rows[i - 1].Cells[33].Value.ToString();//后侧导线名称
+                                    Hjz01 = Convert.ToDouble(ProjData.Rows[i - 1].Cells[17].Value.ToString());//后侧地线计算平均对地高度
+                                    fsafety01 = Convert.ToDouble(ProjData.Rows[i - 1].Cells[36].Value.ToString()); //☆3安全系数
+                                    everydaytension01 = Convert.ToDouble(ProjData.Rows[i - 1].Cells[37].Value.ToString()); //☆4平均运行张力百分比
+                                    lr01 = Convert.ToDouble(ProjData.Rows[i - 1].Cells[7].Value.ToString()); //☆5代表档距，因为这里是计算的这个塔的平均档距，所以采用这个塔的水平档距当做代表档距进行计算
+
+                                    int GroundType = TowerType;
+                                    if(ProjData.Rows[i - 1].Cells[42].Value.ToString() != "")//只要这个塔挂两种底线串，默认其地线为耐张形式
+                                    { GroundType = 2; }
+                                    xlWorkSheet01.Cells[261, "E"].Value = BUnbalancedIceTen(TowerType, weathername01, LineType.Text, GroundType);//调用覆冰不不平衡张力百分比选择方法
+
+                                }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                    // 将第三张表荷载结果表相关内容填写好，杆塔模块、杆塔编号、杆塔模块类别、杆塔类型、呼高m、规划水平档距m、规划垂直档距m、中下导线距m、上下导线距m、地线支架高m、下导线相数、中导线相数、上导线相数、地线根数、该塔的转角度数
+                                    string[] data = {dr1["TowerModule"].ToString(), ProjData.Rows[i].Cells[0].Value.ToString(), dr1["TowerModuleType"].ToString(), dr1["TowerType"].ToString(), dr1["PracticalH"].ToString(),
+                                    dr1["PlanHs"].ToString(), dr1["PlanVs"].ToString(), dr1["WiresDisMid_Low"].ToString(), dr1["WiresDisUp_Low"].ToString(), dr1["WiresDisGroung_Up"].ToString(),
+                                    dr1["PhaseLowWire"].ToString(), dr1["PhaseMidWire"].ToString(), dr1["PhaseUpWire"].ToString(), dr1["GroungWire"].ToString(), ProjData.Rows[i].Cells[57].Value.ToString()};
+                                for (int j = 0; j <= 14; j++)
+                                {
+                                    xlWorkSheet03.Cells[3, j+1].Value = data[j]; 
+                                }
+
+                                // 将第三张表荷载结果表无用的行删除
+                                if (ProjData.Rows[i].Cells[1].Value.ToString() == "1")//如果是直线塔，直接把所有跳线的行都删掉
+                                {
+                                    xlWorkSheet03.Rows["37:48"].Delete();
+                                }
+                                else//如果是耐张塔，需要处理跳线所在行
+                                {
+                                    switch (Convert.ToString(xlWorkSheet03.Cells[3, 11].Value)) //处理下相跳线
+                                    {
+                                        case "2":
+                                            xlWorkSheet03.Rows["47:48"].Delete();
+                                            break;
+                                        case "1":
+                                            xlWorkSheet03.Rows["46:48"].Delete();
+                                            break;
+                                        case "3":
+                                            xlWorkSheet03.Rows["48:48"].Delete();
+                                            break;
+                                    }
+
+                                    switch (Convert.ToString(xlWorkSheet03.Cells[3, 12].Value))//处理中相跳线
+                                    {
+                                        case "2":
+                                            xlWorkSheet03.Rows["43:44"].Delete();
+                                            break;
+                                        case "1":
+                                            xlWorkSheet03.Rows["42:44"].Delete();
+                                            break;
+                                        case "0":
+                                            xlWorkSheet03.Rows["41:44"].Delete();
+                                            break;
+                                        case "":
+                                            xlWorkSheet03.Rows["41:44"].Delete();
+                                            break;
+                                        case "3":
+                                            xlWorkSheet03.Rows["44:44"].Delete();
+                                            break;
+                                    }
+
+                                    switch (Convert.ToString(xlWorkSheet03.Cells[3, 13].Value)) //处理上相跳线
+                                    {
+                                        case "2":
+                                            xlWorkSheet03.Rows["39:40"].Delete();
+                                            break;
+                                        case "0":
+                                            xlWorkSheet03.Rows["37:40"].Delete();
+                                            break;
+                                        case "":
+                                            xlWorkSheet03.Rows["37:40"].Delete();
+                                            break;
+                                        case "1":
+                                            xlWorkSheet03.Rows["38:40"].Delete();
+                                            break;
+                                        case "3":
+                                            xlWorkSheet03.Rows["40:40"].Delete();
+                                            break;
+                                    }
+                                }
+
+                                switch (Convert.ToString(xlWorkSheet03.Cells[3, 11].Value)) //处理下相
+                                { 
+                                    case "2":
+                                        xlWorkSheet03.Rows["33:36"].Delete();
+                                        break;
+                                    case "1":
+                                        xlWorkSheet03.Rows["31:36"].Delete();
+                                        break;
+                                    case "3":
+                                        xlWorkSheet03.Rows["35:36"].Delete();
+                                        break;
+                                }
+
+                                switch (Convert.ToString(xlWorkSheet03.Cells[3, 12].Value)) //处理中相
+                                {
+                                    case "2":
+                                        xlWorkSheet03.Rows["25:28"].Delete();
+                                        break;
+                                    case "1":
+                                        xlWorkSheet03.Rows["23:28"].Delete();
+                                        break;
+                                    case "0":
+                                        xlWorkSheet03.Rows["21:28"].Delete();
+                                        break;
+                                    case "":
+                                    xlWorkSheet03.Rows["21:28"].Delete();
+                                        break;
+                                    case "3":
+                                    xlWorkSheet03.Rows["27:28"].Delete();
+                                        break;
+                                }
+
+                                switch (Convert.ToString(xlWorkSheet03.Cells[3, 13].Value))//处理上相
+                                {
+                                    case "2":
+                                        xlWorkSheet03.Rows["17:20"].Delete();
+                                        break;
+                                    case "0":
+                                        xlWorkSheet03.Rows["13:20"].Delete();
+                                        break;
+                                    case "":
+                                        xlWorkSheet03.Rows["13:20"].Delete();
+                                        break;
+                                    case "1":
+                                        xlWorkSheet03.Rows["15:20"].Delete();
+                                        break;
+                                    case "3":
+                                        xlWorkSheet03.Rows["19:20"].Delete();
+                                        break;
+                                }
+
+                                switch (Convert.ToString(xlWorkSheet03.Cells[3, 14].Value)) //处理地线
+                                {
+                                    case "1":
+                                        xlWorkSheet03.Rows["11:12"].Delete();
+                                        break;
+                                    case "0":
+                                        xlWorkSheet03.Rows["9:12"].Delete();
+                                        break;
+                                    case "":
+                                        xlWorkSheet03.Rows["9:12"].Delete();
+                                        break;
+                                }
+                                string newFileName = Global.Config.ProInf.ProjNum +"_" + ProjData.Rows[i].Cells[0].Value.ToString() + TowerTypeStr;
+                                string newFilePath = System.IO.Path.Combine(System.Environment.CurrentDirectory, $"{newFileName}.xlsx");
+                                xlWorkBook.SaveAs(newFilePath, Excel.XlFileFormat.xlOpenXMLWorkbook);
+                                xlWorkBook.Close(false, misValue, misValue);//关闭这个excel表
+                                xlApp.Quit();
+                                xlWorkSheet01 = null;
+                                xlWorkBook = null;
+                                xlApp = null;
+                            }
+                            else
+                            {
+                                judjement_TowerDesignModel = false;//说明有这个塔的数据，就可以开展杆塔荷载计算了
+                                ProjData.Rows[i].Cells[2].Style.ForeColor = Color.Red;
+                            }
+                        }
+                    }
+                    catch (OleDbException ex01)
+                    {
+                        MessageBox.Show($"工程基本参数录入出错：{ex01.Message}");
+                    }
+                    finally
+                    {
+                        comm01.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                    }
+                }
+                progressForm.UpdateProgress((i - StarttowerNum)*10);//进度条启动更新
+                progressForm.Text = "正在处理请稍等，已完成：" + Math.Round((Convert.ToDouble((i- StarttowerNum) * 100) / Convert.ToDouble(EndtowerNum- StarttowerNum+1)),0) + "%";
+
+            }
+            progressForm.Close();
+            MessageBox.Show($"完成荷载计算，请查阅文件夹");
+            if (judjement_TowerDesignModel == false)//这个布尔型变量用于判断录入到本地数据库中的杆塔数据，里面是不是有这个塔型
+            {
+                MessageBox.Show($"部分塔型没有录入参数信息，具体见红色行，请补充参数后再重新计算");
+            }
+        }
+
+
+        /// <summary>
+        /// 断线张力百分数计算
+        /// </summary>
+        /// <param name="TowerType"></param>塔型
+        /// <param name="weatherArea"></param>气象区
+        /// <param name="terrain"></param>塔基附近的地形
+        /// <param name="fls"></param>分裂数
+        /// <returns></returns>
+        public double DisconnectTen(int TowerType, string weatherArea, string terrain, int fls)
+        {
+            double tensionper;//张力百分数填写到：.Cells(257, "D").Value
+
+            string[] variables = weatherArea.Split('_'); // 分割字符串为数组
+            double icethick = Convert.ToDouble(variables[1]); //后侧覆冰厚度
+            string icearea = variables[7];//后侧冰区是：L或M或H
+            string query03;
+
+            if (icearea == "L")//如果是轻冰区,且是直线塔就要考虑地形是平丘还是山地
+            {
+                if (TowerType == 1)//如果是直线塔就要考虑地形是平丘还是山地
+                { query03 = string.Format(@"SELECT * FROM disconnecttension WHERE TowerType = {0} AND IceThickness = {1} AND Terrain = '{2}'", TowerType, icethick, terrain); }
+                else //如果是轻冰区耐张塔就不要考虑地形
+                { query03 = string.Format(@"SELECT * FROM disconnecttension WHERE TowerType = {0} AND IceThickness = {1}", TowerType, icethick); }
+            }
+            else //如果不是轻冰区，就要考虑冰厚是多少对应的数值就是多少
+            { query03 = string.Format(@"SELECT * FROM disconnecttension WHERE TowerType = {0} AND IceThickness = {1} AND IceArea = '{2}'", TowerType, icethick, icearea); }
+
+            DisTens disconnent = Global.dbSystem.GetDataTable(query03, null).ToSingleModel<DisTens>();
+           
+            if (fls > 2)
+            { tensionper = disconnent.Wire_3MoreTensionPerc / 100; }
+            else
+            {
+                if (fls == 2)
+                { tensionper = disconnent.Wire_2TensionPerc / 100; }
+                else
+                { tensionper = disconnent.Wire_1TensionPerc / 100; }
+            }
+            return tensionper;
+        }
+
+        /// <summary>
+        /// 导线的不均匀冰张力百分比的计算
+        /// </summary>
+        /// <param name="TowerType"></param>
+        /// <param name="weatherArea"></param>
+        /// <param name="linetype"></param>
+        /// <returns></returns>
+        public double DUnbalancedIceTen(int TowerType, string weatherArea, string linetype)//导线的不均匀冰张力百分比的计算
+        {
+
+            double tensionper;//
+            string[] variables = weatherArea.Split('_'); // 分割字符串为数组
+
+            double icethick = Convert.ToDouble(variables[1]); //后侧覆冰厚度
+            string icearea = variables[7];//后侧冰区是：L或M或H
+            string query02;
+
+            if (TowerType == 2 && icearea == "H") //如果是耐张塔，默认导线都是耐张串
+            {
+                query02 = string.Format(@"SELECT * FROM iceunbalancetension WHERE TowerType = {0} AND IceThickness = {1} AND IceArea = {2} AND LineType = {3} ", TowerType, icethick, icearea, linetype);
+            }
+            else//如果是直线塔，默认导线都是悬垂串，不考虑直线塔导线有耐张串这种超级特殊情况
+            {
+                query02 = string.Format(@"SELECT * FROM iceunbalancetension WHERE TowerType = {0} AND IceThickness = {1} AND IceArea = {2}", TowerType, icethick, icearea);
+            }
+            IceTens icetensper = Global.dbSystem.GetDataTable(query02, null).ToSingleModel<IceTens>();
+            tensionper = icetensper.WireTensionPerc / 100;//
+            return tensionper;
+        }
+        /// <summary>
+        /// 地线的不均匀冰张力百分比的计算
+        /// </summary>
+        /// <param name="TowerType"></param>
+        /// <param name="weatherArea"></param>
+        /// <param name="linetype"></param>
+        /// <param name="groundType"></param>
+        /// <returns></returns>
+        public double BUnbalancedIceTen(int TowerType, string weatherArea, string linetype, int groundType)//地线的不均匀冰张力百分比的计算
+        {
+
+            double tensionper;//
+            string[] variables = weatherArea.Split('_'); // 分割字符串为数组
+  
+            double icethick = Convert.ToDouble(variables[1]); //后侧覆冰厚度
+            string icearea = variables[7];//后侧冰区是：L或M或H
+            string query02;
+            if (groundType==2)//如果地线是耐张串，将这个塔转化为耐张塔考虑
+            { TowerType = 2; }
+
+            if (TowerType == 2 && icearea == "H") //如果是耐张塔，默认地线是耐张串，不考虑耐张塔地线是直线串这种超级特殊情况
+            {
+                query02 = string.Format(@"SELECT * FROM iceunbalancetension WHERE TowerType = {0} AND IceThickness = {1} AND IceArea = {2} AND LineType = {3} ", TowerType, icethick, icearea, linetype);
+            }
+            else//如果是直线塔，需要考虑直线塔地线是耐张串这种特殊情况
+            {
+                query02 = string.Format(@"SELECT * FROM iceunbalancetension WHERE TowerType = {0} AND IceThickness = {1} AND IceArea = {2}", TowerType, icethick, icearea);
+            }
+            IceTens icetensper = Global.dbSystem.GetDataTable(query02, null).ToSingleModel<IceTens>();
+            tensionper = icetensper.BWireTensionPerc / 100;//
+            return tensionper;
+        }
+    }
+}

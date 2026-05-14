@@ -1,0 +1,1284 @@
+﻿using DevExpress.XtraEditors;
+using MySql.Data.MySqlClient;
+using System;
+using System.Data;
+using System.Drawing;
+using System.Windows.Forms;
+using System.IO;
+using System.Reflection;
+using System.Data.OleDb;//连接本地access数据库需要使用这个命名空间
+using System.Runtime.InteropServices;
+using Excel = Microsoft.Office.Interop.Excel;
+using OHLD.Common;
+using OHLD.UI;
+using OHLD.Model;
+using OHLD.Model.Structure;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+namespace OHLD
+
+{
+    public partial class OverHLDesign : DevExpress.XtraEditors.XtraForm
+    {
+        //表格工具
+        private OleExcel excelUtil = new OleExcel();
+        public static string Cloud { get; set; }//定义一个字符串变量，用于存放云数据库中表名
+        //private OHLD.UI.ProgressBarForm progressForm = new OHLD.UI.ProgressBarForm();
+        public static string Tablename = "";
+        public OverHLDesign()
+        {
+            InitializeComponent();
+        }
+        private bool isInitializing = false;//防止触发其他方法
+        private void zhuangtailan()//下方状态栏
+        {
+            StatusStrip statusBar = new StatusStrip();
+            statusBar.Dock = DockStyle.Bottom;
+            statusBar.Font = new Font("Microsoft Sans Serif", 10f, FontStyle.Regular);
+  
+
+            // 第一栏：日期时间（左对齐）
+            ToolStripStatusLabel lblDateTime = new ToolStripStatusLabel();
+            lblDateTime.Text = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            lblDateTime.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+
+            // 第二栏：公司名称（居中）
+            ToolStripStatusLabel lblCompany = new ToolStripStatusLabel();
+            lblCompany.Text = "电网工程数字化中心";
+            lblCompany.TextAlign = ContentAlignment.MiddleCenter;
+            lblCompany.Spring = true; // 自动扩展
+
+            // 第三栏：设计人（右对齐）
+            ToolStripStatusLabel lblDesigner = new ToolStripStatusLabel();
+            lblDesigner.Text = $"设计人: {Global.Username}";
+            lblDesigner.TextAlign = ContentAlignment.MiddleRight;
+
+            // 添加所有标签
+            statusBar.Items.AddRange(new ToolStripItem[] {
+            lblDateTime, lblCompany, lblDesigner
+        });
+
+            // 添加到窗体
+            this.Controls.Add(statusBar);
+
+            // 定时刷新时间
+            Timer timer = new Timer();
+            timer.Interval = 1000;
+            timer.Tick += (s, e) => lblDateTime.Text = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            timer.Start();
+        }
+
+        /// <summary>
+        /// 从MySQL数据库中填充ComboBox下拉选项
+        /// </summary>
+        /// <param name="query"></param>
+        /// <param name="comboBox"></param>
+        /// <param name="displayField"></param>
+        public static void FillComboBoxFromMySql(string query, System.Windows.Forms.ComboBox comboBox, string displayField)
+        {
+            try
+            {
+                using (var connection = new MySqlConnection(Global.SQLConnectionString))
+                using (var command = new MySqlCommand(query, connection))
+                {
+                    connection.Open();
+                    comboBox.BeginUpdate(); // 批量更新时提高性能
+                    comboBox.Items.Clear(); // 先清空原有项
+
+                    using (var reader = command.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            if (reader[displayField] != DBNull.Value)
+                            {
+                                comboBox.Items.Add(reader[displayField]);
+                            }
+                        }
+                    }
+                    comboBox.EndUpdate();
+                    if (comboBox.Items.Count > 0 && !comboBox.IsDisposed)
+                    {
+                        comboBox.SelectedIndex = 0;
+                    }
+                }
+            }
+            catch (MySqlException ex)
+            {
+                MessageBox.Show($"数据库操作出错：{ex.Message}", "错误",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"发生错误：{ex.Message}", "错误",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void OverHLDesignForm_Load(object sender, EventArgs e)//界面打开时需要加载的内容
+        {
+            DataGridViewHelper.EnableDoubleBuffering(this.SpacerPara);// 打开双缓冲区，使得datagridview刷新速度更快
+            designer.Text = Global.Username; //显示管理员名字，以便上传的时候把名字放到数据库里，好知道到底是谁上传的
+            zhuangtailan(); //下方状态栏
+
+            ProjPhase.Maximum = 12;
+            ProjPhase.Minimum = 1;
+
+            ProjWire.Maximum = 8;//设置分裂数最大最小值
+            ProjWire.Minimum = 1;
+            ProjGroundwire.Maximum = 4;//设置地线最大最小值
+            ProjGroundwire.Minimum = 0;
+            ProjOpgw.Maximum = 4;//设置光缆数最大最小值
+            ProjOpgw.Minimum = 0;
+
+            ProjWiremargin.Minimum = 1;//设置线长裕度最大最小值
+            ProjWiremargin.Maximum = 2;
+            ProjWiremargin.Increment = 0.001M;//每次增减0.001
+            ProjWiremargin.DecimalPlaces = 3;//3位小数
+
+            ProjPage.Maximum = 20;//设置明细表页数最大最小值
+            ProjPage.Minimum = 1;
+
+            ProjSpacer.Items.Add("是");
+            ProjSpacer.Items.Add("否");
+
+            ProjStrmargin.Minimum = 1;//设置绝缘子重量裕度最大最小值
+            ProjStrmargin.Maximum = 3;
+            ProjStrmargin.Increment = 0.1M;//每次增减0.1
+            ProjStrmargin.DecimalPlaces = 1;//一位小数
+
+            OpgwStrainsection.Minimum = 10;//设置光缆耐张段最大最小值
+            OpgwStrainsection.Maximum = 8000;
+
+            OpgwClamp.Minimum = 1;//设置光缆夹具最大最小值
+            OpgwClamp.Maximum = 2;
+            OpgwClamp.Increment = 0.5M;//每次增减0.001
+            OpgwClamp.DecimalPlaces = 1;//3位小数
+
+            OpgwMargin.Minimum = 1;//设置光缆线长裕度最大最小值
+            OpgwMargin.Maximum = 2;
+            OpgwMargin.Increment = 0.001M;//每次增减0.001
+            OpgwMargin.DecimalPlaces = 3;//3位小数
+
+            isInitializing = true; // 标记初始化开始，防止触发其他方法
+            string query = $"SELECT DISTINCT Voltage FROM voltageid";
+            FillComboBoxFromMySql(query, ProjVoltage, "Voltage");// 连接云端数据库voltageid表，将其中电压等级赋值给ComboBox：ProjVoltage
+
+            // 连接云端数据库jiangbaz表，将其中间隔棒平均次档距赋值给Spacer_cdj的Combox
+            query = "SELECT DISTINCT averageSubspan FROM spacer ORDER BY averageSubspan ASC";
+            FillComboBoxFromMySql(query, SpacerAvgSpan, "averageSubspan");// 连接云端数据库voltageid表，将其中跳线长度赋值给ComboBox：ProjTx
+
+            // 1连接本地数据库form_projectinform表填，写入工程基本参数
+            query = "SELECT * FROM form_projinform WHERE ID = 2";
+            ProjInform projinform = Global.dbProject.GetDataTable(query, null).ToSingleModel<ProjInform>();
+
+            ProjName.Text = projinform.ProjName;
+            ProjNum.Text = projinform.ProjNum;//工程号
+            ProjVoltage.Text = projinform.ProjVoltage.ToString();//工程电压等级
+
+            query = $"SELECT DISTINCT Circuit FROM voltageid WHERE Voltage = '{ProjVoltage.Text}' ORDER BY Circuit ASC";
+            FillComboBoxFromMySql(query, ProjCircuit, "Circuit");// 连接云端数据库voltageid表，将其中回路数赋值给ComboBox：ProjCircuit
+            ProjCircuit.Text = projinform.ProjCircuit.ToString();//工程回路数
+            query = "SELECT DISTINCT TxLength FROM voltageid ORDER BY TxLength ASC";
+            FillComboBoxFromMySql(query, ProjTx, "TxLength");// 连接云端数据库voltageid表，将其中跳线长度赋值给ComboBox：ProjTx
+            ProjWire.Text = projinform.ProjWire.ToString();//工程导线分裂数
+            isInitializing = false; // 标记初始化完成
+
+            ProjPhase.Text = projinform.ProjPhase.ToString();//工程总相极数            
+            ProjGroundwire.Text = projinform.ProjGroundwire.ToString();//工程地线根数
+            ProjOpgw.Text = projinform.ProjOpgw.ToString();//工程光缆根数
+            ProjWiremargin.Text = projinform.ProjWiremargin.ToString();//工程线长损耗裕度
+            ProjTx.Text = projinform.ProjTx.ToString();//工程跳线长度
+            ProjSpacer.Text = projinform.ProjSpacer.ToString();//是否安装间隔棒
+            ProjPage.Text = projinform.ProjPage.ToString();//明细表说明页数
+            ProjStrmargin.Text = projinform.ProjStrmargin.ToString();//工程金具串重裕度
+            ProjAbstract.Text = projinform.ProjAbstract.ToString();//工程概况
+
+            // 2连接本地数据库form_anti_vibration_hammer表，填写防振锤参数
+            query = "SELECT * FROM form_anti_vibration_hammer WHERE ID = 2"; // 连接本地数据库form_anti_vibration_hammer表，填写防振锤参数
+            AntiVibrationHammer antivibrationhammer = Global.dbProject.GetDataTable(query, null).ToSingleModel<AntiVibrationHammer>();
+
+            WireSpan01.Text = antivibrationhammer.WireSpan01.ToString();//导线档距1
+            WireSpan02.Text = antivibrationhammer.WireSpan02.ToString();//导线档距2
+            WireSpan03.Text = antivibrationhammer.WireSpan03.ToString();//导线档距3
+            WireSpan04.Text = antivibrationhammer.WireSpan04.ToString();//导线档距4
+            WireSpan05.Text = antivibrationhammer.WireSpan05.ToString();//导线档距5
+
+            BWireSpan01.Text = antivibrationhammer.BWireSpan01.ToString();//地线档距1
+            BWireSpan02.Text = antivibrationhammer.BWireSpan02.ToString();//地线档距2
+            BWireSpan03.Text = antivibrationhammer.BWireSpan03.ToString();//地线档距3
+            BWireSpan04.Text = antivibrationhammer.BWireSpan04.ToString();//地线档距4
+            BWireSpan05.Text = antivibrationhammer.BWireSpan05.ToString();//地线档距5
+
+            OWireSpan01.Text = antivibrationhammer.OWireSpan01.ToString();//光缆档距1
+            OWireSpan02.Text = antivibrationhammer.OWireSpan02.ToString();//光缆档距2
+            OWireSpan03.Text = antivibrationhammer.OWireSpan03.ToString();//光缆档距3
+            OWireSpan04.Text = antivibrationhammer.OWireSpan04.ToString();//光缆档距4
+            OWireSpan05.Text = antivibrationhammer.OWireSpan05.ToString();//光缆档距5
+            SpacerAvgSpan.Text = antivibrationhammer.SpacerAvgSpan.ToString();//间隔棒平均次档距
+
+            //// 连接云端数据库jiangbaz表，填写导线间隔棒次档距相关参数
+
+            query = string.Format(@"SELECT N1,N2,N3,N4,N5,N6,N7,N8,N9,N10,N11,N12,N13,N14,N15,N16,N17,N18,N19,N20,N21,N22,N23,N24,N25,N26,N27,remark FROM {0} WHERE averageSubspan={1}", "spacer", SpacerAvgSpan.Text);
+            List<string> myStringArray = new List<string> { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "备注"};
+            int Col = 28;
+            DataGridViewHelper.CloudToDGV(query, myStringArray, Col, SpacerPara);//调用云端数据库toDataGridView的方法
+            SpacerPara.Rows[0].HeaderCell.Value = "该档最小线长m";
+            SpacerPara.TopLeftHeaderCell.Value = "安装个数";
+            SpacerPara.AutoResizeColumns(DataGridViewAutoSizeColumnsMode.AllCells);// 先自动调整列宽
+            foreach (DataGridViewColumn column in SpacerPara.Columns)//不允许按列排序
+            {
+                column.Width = Math.Max(column.Width, 30); // 设置最小宽度为30
+                column.SortMode = DataGridViewColumnSortMode.NotSortable; 
+            }
+            SpacerPara.ClearSelection(); //清除蓝色选中行
+
+            // 3连接本地数据库form_opgw表，填写光缆相关参数
+            query = "SELECT * FROM form_opgw WHERE ID = 2"; // 连接本地数据库form_opgw表，填写光缆相关参数
+            Opgw opgw = Global.dbProject.GetDataTable(query, null).ToSingleModel<Opgw>();
+            OpgwStrainsection.Text = opgw.OpgwStrainsection.ToString();
+            OpgwTowerhead.Text = opgw.OpgwTowerhead.ToString();
+            OpgwGroundarm.Text = opgw.OpgwGroundarm.ToString();
+            OpgwClamp.Text = opgw.OpgwClamp.ToString();
+            OpgwMargin.Text = opgw.OpgwMargin.ToString();
+            OpgwName.Text = opgw.OpgwName.ToString();
+
+            ProjVoltage.DropDownStyle = ComboBoxStyle.DropDownList;//让这个ComboBox控件只读
+            ProjCircuit.DropDownStyle = ComboBoxStyle.DropDownList;//让这个ComboBox控件只读
+            ProjSpacer.DropDownStyle = ComboBoxStyle.DropDownList;//让这个ComboBox控件只读
+            SpacerAvgSpan.DropDownStyle = ComboBoxStyle.DropDownList;//让这个ComboBox控件只读
+        }
+
+
+        private void ProjVoltage_SelectedIndexChanged(object sender, EventArgs e)// 电压等级按钮的改变，需要改变总相\极数、常用导线分裂数、跳线长度、最大耐张塔头高度、单侧地线横担长度、爬电距离。
+        {
+            if (isInitializing) return; // 忽略加载时的触发
+            Global.Config.ProInf.ProjVoltage = ProjVoltage.Text;//参数变化，则需要重新调整全局变量数值
+            ProjCircuit.Items.Clear();//清空下拉选项，建立新的下拉选项
+            string query = "SELECT DISTINCT Circuit FROM voltageid WHERE Voltage = @voltage ORDER BY Circuit ASC";
+            using (MySqlConnection connection01 = new MySqlConnection(Global.SQLConnectionString))
+            {
+                MySqlCommand comm01 = new MySqlCommand(query, connection01);
+                try
+                {
+                    connection01.Open();
+                    comm01.Parameters.AddWithValue("@voltage", ProjVoltage.Text);
+                    using (MySqlDataReader dr1 = comm01.ExecuteReader())
+                    {
+                        while (dr1.Read())
+                        {                            
+                            // 输出查询结果
+                            ProjCircuit.Items.Add(dr1["Circuit"]);
+                            ProjCircuit.Text = ProjCircuit.Items[0].ToString();
+                            Global.Config.ProInf.ProjCircuit = Convert.ToByte(ProjCircuit.Text);//参数变化，则需要重新调整全局变量数值
+                        }
+                    }
+                }
+                catch (MySqlException ex01)
+                {
+                    MessageBox.Show($"回路数出错：{ex01.Message}");
+                }
+                finally
+                {
+                    comm01.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                }
+            }
+
+            query = $"SELECT * FROM voltageid WHERE Voltage = '" + ProjVoltage.Text + " 'AND Circuit ='" + ProjCircuit.Text + "'";
+            Voltageid voltageid = Global.dbSystem.GetDataTable(query, null).ToSingleModel<Voltageid>();
+            ProjPhase.Value = Convert.ToInt16(voltageid.PhaseOfCircuit.ToString()) * Convert.ToInt16(ProjCircuit.Text);
+            ProjWire.Value = Convert.ToByte(voltageid.WireSplitsNumber.ToString());
+            ProjTx.Text = voltageid.TxLength.ToString();
+            OpgwTowerhead.Text = voltageid.TowerHead.ToString();
+            OpgwGroundarm.Text = voltageid.GroundArmLeng.ToString();
+
+            Global.Config.ProInf.ProjPhase = Convert.ToInt16(ProjPhase.Value);//参数变化，则需要重新调整全局变量数值
+            Global.Config.ProInf.ProjWire = Convert.ToInt16(ProjWire.Value);//参数变化，则需要重新调整全局变量数值
+            Global.Config.ProInf.ProjTx = Convert.ToInt16(ProjTx.Text);//参数变化，则需要重新调整全局变量数值
+            Global.Config.OPGW.OpgwTowerhead = Convert.ToDouble(OpgwTowerhead.Text);//参数变化，则需要重新调整全局变量数值
+            Global.Config.OPGW.OpgwGroundarm = Convert.ToDouble(OpgwGroundarm.Text);//参数变化，则需要重新调整全局变量数值
+
+        }
+        private void ProjCircuit_SelectedIndexChanged(object sender, EventArgs e)// 回路数按钮的改变，需要改变总相\极数、最大耐张塔头高度、单侧地线横担长度。
+        {
+            if (isInitializing) return; // 忽略加载时的触发
+            string query = "SELECT * FROM voltageid WHERE Voltage = '" + ProjVoltage.Text + "'AND Circuit ='" + ProjCircuit.Text + "'";
+            Voltageid voltageid = Global.dbSystem.GetDataTable(query, null).ToSingleModel<Voltageid>();
+            ProjPhase.Value = Convert.ToInt16(voltageid.PhaseOfCircuit.ToString()) * Convert.ToInt16(ProjCircuit.Text);
+            OpgwTowerhead.Text = voltageid.TowerHead.ToString();
+            OpgwGroundarm.Text = voltageid.GroundArmLeng.ToString();
+        }
+
+        private void ProjWire_ValueChanged(object sender, EventArgs e)// 导线分裂数的改变，需要改变是否安装间隔棒。
+        {
+            if (isInitializing) return; // 忽略加载时的触发
+            if (ProjWire.Value == 1)
+            {ProjSpacer.Text = "否";}
+            else
+            {ProjSpacer.Text = "是";}
+        }
+
+        private void SpacerAvgSpan_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (isInitializing) return; // 忽略加载时的触发
+            string query = string.Format(@"SELECT N1,N2,N3,N4,N5,N6,N7,N8,N9,N10,N11,N12,N13,N14,N15,N16,N17,N18,N19,N20,N21,N22,N23,N24,N25,N26,N27,remark FROM {0} WHERE averageSubspan={1}", "spacer", SpacerAvgSpan.Text);
+            List<string> myStringArray = new List<string> { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "备注" };
+            int Col = 28;
+            DataGridViewHelper.CloudToDGV(query, myStringArray, Col, SpacerPara);//调用云端数据库toDataGridView的方法
+            SpacerPara.Rows[0].HeaderCell.Value = "该档最小线长m";
+            SpacerPara.TopLeftHeaderCell.Value = "安装个数";
+            SpacerPara.AutoResizeColumns(DataGridViewAutoSizeColumnsMode.AllCells);// 先自动调整列宽
+            foreach (DataGridViewColumn column in SpacerPara.Columns)//不允许按列排序
+            {
+                column.Width = Math.Max(column.Width, 30); // 设置最小宽度为30
+                column.SortMode = DataGridViewColumnSortMode.NotSortable;
+            }
+        }
+
+        private void OverHLDesign_FormClosing(object sender, FormClosingEventArgs e)//关闭时连接本地数据库，将界面数据导入到本地数据库中
+        {
+            // 弹出确认对话框
+            DialogResult result01 = MessageBox.Show("退出前是否保存界面上的数据？", "保存确认", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+            
+            switch (result01)
+            {
+                case DialogResult.Yes:
+                    // 执行保存操作
+                string query = $"UPDATE form_projinform SET projAbstract = @pabstract,ProjName = @pname,ProjNum = @pnum,ProjVoltage = @pvoltage,ProjCircuit = @pcircuit,ProjPhase = @pph,ProjWire = @pwire" +
+                ",ProjGroundwire = @pgroundwire,ProjOpgw = @popgw,ProjWiremargin = @pwireyd,ProjTx = @ptx,ProjSpacer = @pspacer,ProjPage = @ProjPage,ProjStrmargin = @ProjStrmargin WHERE ID = 2";//载入工程数据到本地数据库。
+
+                using (OleDbConnection conn2 = new OleDbConnection(Global.LocalConnectionString))
+                {
+                    OleDbCommand cmd = new OleDbCommand(query, conn2);
+
+                    cmd.Parameters.AddWithValue("@pabstract", ProjAbstract.Text); 
+                    cmd.Parameters.AddWithValue("@pname", ProjName.Text);
+                    cmd.Parameters.AddWithValue("@pname", ProjNum.Text);
+                    cmd.Parameters.AddWithValue("@pvoltage", ProjVoltage.Text);
+                    cmd.Parameters.AddWithValue("@pcircuit", ProjCircuit.Text);
+                    cmd.Parameters.AddWithValue("@pph", ProjPhase.Text);
+                    cmd.Parameters.AddWithValue("@pwire", ProjWire.Value);
+                    cmd.Parameters.AddWithValue("@pgroundwire", ProjGroundwire.Value);
+                    cmd.Parameters.AddWithValue("@popgw", ProjOpgw.Value);
+                    cmd.Parameters.AddWithValue("@pwireyd", ProjWiremargin.Text);
+                    cmd.Parameters.AddWithValue("@ptx", ProjTx.Text);
+                    cmd.Parameters.AddWithValue("@pspacer", ProjSpacer.Text);
+                    cmd.Parameters.AddWithValue("@ProjPage", ProjPage.Value);
+                    cmd.Parameters.AddWithValue("@ProjStrmargin", ProjStrmargin.Text);
+
+                    conn2.Open(); // 打开ACCESS数据库
+                    int result = cmd.ExecuteNonQuery();
+                    conn2.Close();
+                }
+
+                query = "UPDATE form_anti_vibration_hammer SET " +
+                    "WireSpan01 = @dd1,WireSpan02 = @dd2,WireSpan03 = @dd3,WireSpan04 = @dd4,WireSpan05 = @dd5," +
+                    "BWireSpan01 = @bd1,BWireSpan02 = @bd2,BWireSpan03 = @bd3,BWireSpan04 = @bd4,BWireSpan05 = @bd5," +
+                    "OWireSpan01 = @od1,OWireSpan02 = @od2,OWireSpan03 = @od3,OWireSpan04 = @od4,OWireSpan05 = @od5,SpacerAvgSpan = @SpacerAvgSpan WHERE ID = 2";//载入工程数据中的金具串重裕度到本地数据库
+                using (OleDbConnection conn2 = new OleDbConnection(Global.LocalConnectionString))
+                {
+                    OleDbCommand cmd = new OleDbCommand(query, conn2);
+
+                    cmd.Parameters.AddWithValue("@dd1", WireSpan01.Value);
+                    cmd.Parameters.AddWithValue("@dd2", WireSpan02.Value);
+                    cmd.Parameters.AddWithValue("@dd3", WireSpan03.Value);
+                    cmd.Parameters.AddWithValue("@dd4", WireSpan04.Value);
+                    cmd.Parameters.AddWithValue("@dd5", WireSpan05.Value);
+
+                    cmd.Parameters.AddWithValue("@bd1", BWireSpan01.Value);
+                    cmd.Parameters.AddWithValue("@bd2", BWireSpan02.Value);
+                    cmd.Parameters.AddWithValue("@bd3", BWireSpan03.Value);
+                    cmd.Parameters.AddWithValue("@bd4", BWireSpan04.Value);
+                    cmd.Parameters.AddWithValue("@bd5", BWireSpan05.Value);
+
+                    cmd.Parameters.AddWithValue("@od1", OWireSpan01.Value);
+                    cmd.Parameters.AddWithValue("@od2", OWireSpan02.Value);
+                    cmd.Parameters.AddWithValue("@od3", OWireSpan03.Value);
+                    cmd.Parameters.AddWithValue("@od4", OWireSpan04.Value);
+                    cmd.Parameters.AddWithValue("@od5", OWireSpan05.Value);
+                    cmd.Parameters.AddWithValue("@SpacerAvgSpan", SpacerAvgSpan.Text);
+
+                    conn2.Open(); // 打开ACCESS数据库
+                    int result = cmd.ExecuteNonQuery();
+                    conn2.Close();
+                }
+
+                query = "UPDATE form_opgw SET OpgwStrainsection = @o_strainsection,OpgwTowerhead = @o_towerhead,OpgwGroundarm = @o_groundarm,OpgwClamp = @o_clamp,OpgwMargin = @o_margin,OpgwName = @o_name WHERE ID = 2";//载入工程数据中的金具串重裕度到本地数据库
+                using (OleDbConnection conn2 = new OleDbConnection(Global.LocalConnectionString))
+                {
+                    OleDbCommand cmd = new OleDbCommand(query, conn2);
+
+                    cmd.Parameters.AddWithValue("@o_strainsection", OpgwStrainsection.Text);//最大耐张段长度m
+                    cmd.Parameters.AddWithValue("@o_towerhead", OpgwTowerhead.Text);//最大塔头高度m
+                    cmd.Parameters.AddWithValue("@o_groundarm", OpgwGroundarm.Text);//单侧地线横担长度m
+                    cmd.Parameters.AddWithValue("@o_clamp", OpgwClamp.Text);//引下夹具间距m
+                    cmd.Parameters.AddWithValue("@o_margin", OpgwMargin.Text);//光缆线长裕度
+                    cmd.Parameters.AddWithValue("@o_name", OpgwName.Text);//光缆盘号前缀
+
+                    conn2.Open(); // 打开ACCESS数据库
+                    int result = cmd.ExecuteNonQuery();
+                    conn2.Close();
+                }
+
+                    break;
+                case DialogResult.Cancel:
+                    // 取消关闭操作
+                    e.Cancel = true;
+                    return;
+            }
+        }
+        private void Proj_para_out_Click(object sender, EventArgs e)//将界面上的工程参数导出到Excel表中
+        {
+            Excel.Application xlApp = null;
+            Excel.Workbook xlWorkBook = null;
+            Excel.Worksheet xlWorkSheet = null;
+            try
+            {
+                xlApp = new Excel.Application();
+
+                if (xlApp == null)
+                {
+                    MessageBox.Show("无法启动Excel，可能没有安装Excel或者安装不正确。");
+                    return;
+                }
+                xlWorkBook = xlApp.Workbooks.Add();
+                xlWorkSheet = xlWorkBook.Sheets["Sheet1"];
+                xlWorkSheet.Name = "参数设置";
+
+                ExcelUnchangingParaSet(xlApp, xlWorkSheet);//表格的格式处理和不变化内容填写
+                ExcelBasicParaSet(xlWorkSheet);//工程基本参数内容填写
+
+                int[,] arrCANS4 = new int[3, 2] { { (int)WireSpan01.Value, (int)WireSpan01.Value }, { (int)BWireSpan01.Value, (int)BWireSpan01.Value }, { (int)OWireSpan01.Value, (int)OWireSpan01.Value } };
+                xlWorkSheet.Cells[3, 7].Resize(3, 2).Value = arrCANS4;
+                arrCANS4 = new int[3, 2] { { (int)WireSpan02.Value, (int)WireSpan02.Value }, { (int)BWireSpan02.Value, (int)BWireSpan02.Value }, { (int)OWireSpan02.Value, (int)OWireSpan02.Value } };
+                xlWorkSheet.Cells[3, 10].Resize(3, 2).Value = arrCANS4;
+                arrCANS4 = new int[3, 2] { { (int)WireSpan03.Value, (int)WireSpan03.Value }, { (int)BWireSpan03.Value, (int)BWireSpan03.Value }, { (int)OWireSpan03.Value, (int)OWireSpan03.Value } };
+                xlWorkSheet.Cells[3, 13].Resize(3, 2).Value = arrCANS4;
+                arrCANS4 = new int[3, 2] { { (int)WireSpan04.Value, (int)WireSpan04.Value }, { (int)BWireSpan04.Value, (int)BWireSpan04.Value }, { (int)OWireSpan04.Value, (int)OWireSpan04.Value } };
+                xlWorkSheet.Cells[3, 16].Resize(3, 2).Value = arrCANS4;
+                arrCANS4 = new int[3, 2] { { (int)WireSpan05.Value, (int)WireSpan05.Value }, { (int)BWireSpan05.Value, (int)BWireSpan05.Value }, { (int)OWireSpan05.Value, (int)OWireSpan05.Value } };
+                xlWorkSheet.Cells[3, 19].Resize(3, 2).Value = arrCANS4;
+                xlWorkSheet.Cells[7, "G"] = SpacerAvgSpan.Text;
+
+                if (ProjSpacer.Text == "是")//导线间隔棒参数
+                {
+                    xlWorkSheet.Cells[8, 5].Resize(SpacerPara.Rows.Count + 1, 27).Value = DataGridViewHelper.PutOutArr(SpacerPara, 27);//将二维数组中的数据导入到Excel工作表中，这样速度最快
+                }
+
+                string[,] arrCANS5 = new string[1, 14] { { OpgwStrainsection.Text, OpgwTowerhead.Text, "", "", OpgwGroundarm.Text, "", "", OpgwClamp.Text, "", "", OpgwMargin.Text, "", "", OpgwName.Text } };
+                xlWorkSheet.Cells[13, 4].Resize(1, 14).Value = arrCANS5;
+
+                xlWorkSheet.Cells[23, 5] = Global.Username;
+                xlWorkSheet.Cells[24, 5] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");// 输出当前日期和时间
+                xlApp.Visible = true;
+                releaseObject(xlWorkSheet);
+                releaseObject(xlWorkBook);
+
+                //// 退出Excel应用程序
+                //xlApp.Quit();
+
+                //// 释放Application对象
+                releaseObject(xlApp);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"导出出错：{ex.Message}");
+            }
+            finally
+            {
+                // 强制垃圾回收
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+        }
+
+        public static void releaseObject(object obj)
+        {
+            if (obj != null && Marshal.IsComObject(obj))
+            {
+                Marshal.ReleaseComObject(obj);
+            }
+            obj = null;
+        }
+        public static async Task ChangeColorTemporarily(Control control)
+        {
+            if (control == null) return;
+
+            // 处理ComboBox的特殊情况
+            if (control is System.Windows.Forms.ComboBox comboBox)
+            {
+                comboBox.DrawMode = DrawMode.OwnerDrawFixed;
+                comboBox.DrawItem += (sender, e) =>
+                {
+                    e.DrawBackground();
+                    using (Brush brush = new SolidBrush(comboBox.ForeColor))
+                    {
+                        e.Graphics.DrawString(comboBox.GetItemText(comboBox.Items[e.Index]),
+                                            e.Font,
+                                            brush,
+                                            e.Bounds);
+                    }
+                };
+            }
+
+            var originalColor = control.ForeColor;
+            control.ForeColor = Color.Red;
+            control.Refresh();
+
+            await Task.Delay(3000);
+
+            control.ForeColor = originalColor;
+            control.Refresh();
+        }
+
+        private void Proj_para_in_Click(object sender, EventArgs e)//将excel表中的工程数据导入到界面上
+        {
+            OpenFileDialog openFileDialog = new OpenFileDialog();
+            openFileDialog.Filter = "EXCEL(*.xlsx)|*.xlsx|EXCEL(*.xls)|*.xls|EXCEL(*.xlsm)|*.xlsm";
+            openFileDialog.Title = "请选择包含名称为“参数设置”工作簿的excel文件";
+            openFileDialog.Multiselect = true; // 选择TRUE的时候，是允许同时选择多个文件
+            openFileDialog.FilterIndex = 1; // 选几，就代表打开对话框，默认第几个文件形式。例如1，代表*.docx，3，代表*.PDF
+            MessageBox.Show("请注意，界面上的参数会被替换！");
+            if (openFileDialog.ShowDialog() == DialogResult.OK)
+            {
+                string excelFilePath = openFileDialog.FileName;
+                try
+                {
+                    Excel.Application xlApp = new Excel.Application();
+                    Excel.Application excelApp = new Excel.Application();
+                    Excel.Workbook xlWorkBook = xlApp.Workbooks.Open(excelFilePath);
+                    Excel.Worksheet xlWorkSheet = xlWorkBook.Sheets["参数设置"] as Excel.Worksheet;
+                    if (xlWorkSheet != null)
+                    {
+                        if (xlWorkSheet.Cells[2, 2].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[2, 2].Value.ToString()))
+                        { 
+                            ProjName.Text = Convert.ToString(xlWorkSheet.Cells[2, 2].Value);
+                            ChangeColorTemporarily(ProjName);
+
+                        }//文本格式
+                        if (xlWorkSheet.Cells[3, 2].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[3, 2].Value.ToString()))
+                        {
+                            ProjNum.Text = Convert.ToString(xlWorkSheet.Cells[3, 2].Value);
+                            ChangeColorTemporarily(ProjNum);
+                        }//文本格式
+                        if (xlWorkSheet.Cells[4, 2].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[4, 2].Value.ToString()))
+                        {
+                            ProjVoltage.Text = Convert.ToString(xlWorkSheet.Cells[4, 2].Value);
+                            ChangeColorTemporarily(ProjVoltage);
+                        }//文本格式
+                        if (xlWorkSheet.Cells[5, 2].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[5, 2].Value.ToString()))
+                        {
+                            ProjCircuit.Text = Convert.ToString(xlWorkSheet.Cells[5, 2].Value);
+                            ChangeColorTemporarily(ProjCircuit);
+                        }
+                        if (xlWorkSheet.Cells[6, 2].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[6, 2].Value.ToString()))
+                        {
+                            ProjPhase.Text = Convert.ToString(xlWorkSheet.Cells[6, 2].Value);
+                            ChangeColorTemporarily(ProjPhase);
+                        }
+                        if (xlWorkSheet.Cells[7, 2].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[7, 2].Value.ToString()))
+                        {
+                            ProjWire.Text = Convert.ToString(xlWorkSheet.Cells[7, 2].Value);
+                            ChangeColorTemporarily(ProjWire);
+                        }
+                        if (xlWorkSheet.Cells[8, 2].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[8, 2].Value.ToString()))
+                        {
+                            ProjGroundwire.Text = Convert.ToString(xlWorkSheet.Cells[8, 2].Value);
+                            ChangeColorTemporarily(ProjGroundwire);
+                        }
+                        if (xlWorkSheet.Cells[9, 2].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[9, 2].Value.ToString()))
+                        {
+                            ProjOpgw.Text = Convert.ToString(xlWorkSheet.Cells[9, 2].Value);
+                            ChangeColorTemporarily(ProjOpgw);
+                        }
+                        if (xlWorkSheet.Cells[10, 2].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[10, 2].Value.ToString()))
+                        {
+                            ProjWiremargin.Text = Convert.ToString(xlWorkSheet.Cells[10, 2].Value);
+                            ChangeColorTemporarily(ProjWiremargin);
+                        }//Double格式
+                        if (xlWorkSheet.Cells[11, 2].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[11, 2].Value.ToString()))
+                        {
+                            ProjTx.Text = Convert.ToString(xlWorkSheet.Cells[11, 2].Value);
+                            ChangeColorTemporarily(ProjTx);
+                        }
+                        if (xlWorkSheet.Cells[12, 2].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[12, 2].Value.ToString()))
+                        { 
+                            ProjSpacer.Text = Convert.ToString(xlWorkSheet.Cells[12, 2].Value);
+                            ChangeColorTemporarily(ProjSpacer);
+                        }//文本格式
+                        if (xlWorkSheet.Cells[13, 2].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[13, 2].Value.ToString()))
+                        { 
+                            ProjPage.Text = Convert.ToString(xlWorkSheet.Cells[13, 2].Value);
+                            ChangeColorTemporarily(ProjPage);
+                        }
+                        if (xlWorkSheet.Cells[14, 2].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[14, 2].Value.ToString()))
+                        { 
+                            ProjStrmargin.Text = Convert.ToString(xlWorkSheet.Cells[14, 2].Value);
+                            ChangeColorTemporarily(ProjStrmargin);
+                        }//Double格式
+                        if (xlWorkSheet.Cells[15, 2].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[15, 2].Value.ToString()))
+                        { 
+                            ProjAbstract.Text = Convert.ToString(xlWorkSheet.Cells[15, 2].Value);
+                            ChangeColorTemporarily(ProjAbstract);
+                        }//文本格式
+
+                        if (xlWorkSheet.Cells[3, 7].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[3, 7].Value.ToString()))
+                        { 
+                            WireSpan01.Text = Convert.ToString(xlWorkSheet.Cells[3, 7].Value);
+                            ChangeColorTemporarily(WireSpan01);
+                        }
+                        if (xlWorkSheet.Cells[3, 10].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[3, 10].Value.ToString()))
+                        {
+                            WireSpan02.Text = Convert.ToString(xlWorkSheet.Cells[3, 10].Value);
+                            ChangeColorTemporarily(WireSpan02);
+                        }
+                        if (xlWorkSheet.Cells[3, 13].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[3, 13].Value.ToString()))
+                        {
+                            WireSpan03.Text = Convert.ToString(xlWorkSheet.Cells[3, 13].Value);
+                            ChangeColorTemporarily(WireSpan03);
+                        }
+                        if (xlWorkSheet.Cells[3, 16].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[3, 16].Value.ToString()))
+                        {
+                            WireSpan04.Text = Convert.ToString(xlWorkSheet.Cells[3, 16].Value);
+                            ChangeColorTemporarily(WireSpan04);
+                        }
+                        if (xlWorkSheet.Cells[3, 19].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[3, 19].Value.ToString()))
+                        { 
+                            WireSpan05.Text = Convert.ToString(xlWorkSheet.Cells[3, 19].Value);
+                            ChangeColorTemporarily(WireSpan05);
+                        }
+                        if (xlWorkSheet.Cells[4, 7].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[4, 7].Value.ToString()))
+                        { BWireSpan01.Text = Convert.ToString(xlWorkSheet.Cells[4, 7].Value);
+                            ChangeColorTemporarily(BWireSpan01);
+                        }
+                        if (xlWorkSheet.Cells[4, 10].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[4, 10].Value.ToString()))
+                        { BWireSpan02.Text = Convert.ToString(xlWorkSheet.Cells[4, 10].Value);
+                            ChangeColorTemporarily(BWireSpan02);
+                        }
+                        if (xlWorkSheet.Cells[4, 13].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[4, 13].Value.ToString()))
+                        { BWireSpan03.Text = Convert.ToString(xlWorkSheet.Cells[4, 13].Value);
+                            ChangeColorTemporarily(BWireSpan03);
+                        }
+                        if (xlWorkSheet.Cells[4, 16].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[4, 16].Value.ToString()))
+                        { BWireSpan04.Text = Convert.ToString(xlWorkSheet.Cells[4, 16].Value);
+                            ChangeColorTemporarily(BWireSpan04);
+                        }
+                        if (xlWorkSheet.Cells[4, 19].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[4, 19].Value.ToString()))
+                        { BWireSpan05.Text = Convert.ToString(xlWorkSheet.Cells[4, 19].Value);
+                            ChangeColorTemporarily(BWireSpan05);
+                        }
+                        if (xlWorkSheet.Cells[5, 7].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[5, 7].Value.ToString()))
+                        { OWireSpan01.Text = Convert.ToString(xlWorkSheet.Cells[5, 7].Value);
+                            ChangeColorTemporarily(OWireSpan01);
+                        }
+                        if (xlWorkSheet.Cells[5, 10].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[5, 10].Value.ToString()))
+                        { OWireSpan02.Text = Convert.ToString(xlWorkSheet.Cells[5, 10].Value);
+                            ChangeColorTemporarily(OWireSpan02);
+                        }
+                        if (xlWorkSheet.Cells[5, 13].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[5, 13].Value.ToString()))
+                        { OWireSpan03.Text = Convert.ToString(xlWorkSheet.Cells[5, 13].Value);
+                            ChangeColorTemporarily(OWireSpan03);
+                        }
+                        if (xlWorkSheet.Cells[5, 16].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[5, 16].Value.ToString()))
+                        { OWireSpan04.Text = Convert.ToString(xlWorkSheet.Cells[5, 16].Value);
+                            ChangeColorTemporarily(OWireSpan04);
+                        }
+                        if (xlWorkSheet.Cells[5, 19].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[5, 19].Value.ToString()))
+                        { OWireSpan05.Text = Convert.ToString(xlWorkSheet.Cells[5, 19].Value);
+                            ChangeColorTemporarily(OWireSpan05);
+                        }
+
+                        if (xlWorkSheet.Cells[7, 7].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[7, 7].Value.ToString()))
+                        { SpacerAvgSpan.Text = Convert.ToString(xlWorkSheet.Cells[7, 7].Value);
+                            ChangeColorTemporarily(SpacerAvgSpan);
+                        }
+
+                        if (xlWorkSheet.Cells[13, 4].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[13, 4].Value.ToString()))
+                        { OpgwStrainsection.Text = Convert.ToString(xlWorkSheet.Cells[13, 4].Value);
+                            ChangeColorTemporarily(OpgwStrainsection);
+                        }
+                        if (xlWorkSheet.Cells[13, 5].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[13, 5].Value.ToString()))
+                        { OpgwTowerhead.Text = Convert.ToString(xlWorkSheet.Cells[13, 5].Value);
+                            ChangeColorTemporarily(OpgwTowerhead);
+                        }
+                        if (xlWorkSheet.Cells[13, 8].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[13, 8].Value.ToString()))
+                        { OpgwGroundarm.Text = Convert.ToString(xlWorkSheet.Cells[13, 8].Value);
+                            ChangeColorTemporarily(OpgwGroundarm);
+                        }
+                        if (xlWorkSheet.Cells[13, 11].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[13, 11].Value.ToString()))
+                        { OpgwClamp.Text = Convert.ToString(xlWorkSheet.Cells[13, 11].Value);
+                            ChangeColorTemporarily(OpgwClamp);
+                        }
+                        if (xlWorkSheet.Cells[13, 14].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[13, 14].Value.ToString()))
+                        { OpgwMargin.Text = Convert.ToString(xlWorkSheet.Cells[13, 14].Value);
+                            ChangeColorTemporarily(OpgwMargin);
+                        }
+                        if (xlWorkSheet.Cells[13, 17].Value != null && !string.IsNullOrWhiteSpace(xlWorkSheet.Cells[13, 17].Value.ToString()))
+                        { OpgwName.Text = Convert.ToString(xlWorkSheet.Cells[13, 17].Value);
+                            ChangeColorTemporarily(OpgwName);
+                        }
+
+                        MessageBox.Show("已完成导入");
+                    }
+                    xlWorkBook.Close(false);
+                    xlApp.Quit();
+                }
+                catch (Exception ex01)
+                {
+                    MessageBox.Show($"数据输入出错：{ex01.Message}");
+                }
+            }
+        }
+        private void 恢复出厂设置ToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            ChangeTextColor(groupBox2);//工程参数框体里文字全部恢复为黑色
+
+            string query = "SELECT * FROM form_projinform WHERE ID = 1";
+            ProjInform projinform = Global.dbProject.GetDataTable(query, null).ToSingleModel<ProjInform>();
+            Jinyong();//禁用随控件变化的事件。
+            ProjName.Text = projinform.ProjName;
+            ProjNum.Text = projinform.ProjNum;//工程号
+            ProjVoltage.Text = projinform.ProjVoltage;//工程电压等级
+            ProjCircuit.Text = projinform.ProjCircuit.ToString();//工程回路数
+            ProjPhase.Text = projinform.ProjPhase.ToString();//工程总相极数
+            ProjWire.Text = projinform.ProjWire.ToString();//工程导线分裂数
+            ProjGroundwire.Text = projinform.ProjGroundwire.ToString();//工程地线根数
+            ProjOpgw.Text = projinform.ProjOpgw.ToString();//工程光缆根数
+            ProjWiremargin.Text = projinform.ProjWiremargin.ToString();//工程线长损耗裕度
+            ProjTx.Text = projinform.ProjTx.ToString();//工程跳线长度
+            ProjSpacer.Text = projinform.ProjSpacer.ToString();//是否安装间隔棒
+            ProjPage.Text = projinform.ProjPage.ToString();//明细表说明页数
+            ProjStrmargin.Text = projinform.ProjStrmargin.ToString();//工程金具串重裕度
+            ProjAbstract.Text = projinform.ProjAbstract.ToString();//工程概况
+
+            // 2 连接本地数据库form_anti_vibration_hammer表，填写防振锤参数
+            query = "SELECT * FROM form_anti_vibration_hammer WHERE ID = 1"; // 连接本地数据库form_anti_vibration_hammer表，填写防振锤参数
+            AntiVibrationHammer antivibrationhammer = Global.dbProject.GetDataTable(query, null).ToSingleModel<AntiVibrationHammer>();
+
+            WireSpan01.Text = antivibrationhammer.WireSpan01.ToString();//导线档距1
+            WireSpan02.Text = antivibrationhammer.WireSpan02.ToString();//导线档距2
+            WireSpan03.Text = antivibrationhammer.WireSpan03.ToString();//导线档距3
+            WireSpan04.Text = antivibrationhammer.WireSpan04.ToString();//导线档距4
+            WireSpan05.Text = antivibrationhammer.WireSpan05.ToString();//导线档距5
+
+            BWireSpan01.Text = antivibrationhammer.BWireSpan01.ToString();//地线档距1
+            BWireSpan02.Text = antivibrationhammer.BWireSpan02.ToString();//地线档距2
+            BWireSpan03.Text = antivibrationhammer.BWireSpan03.ToString();//地线档距3
+            BWireSpan04.Text = antivibrationhammer.BWireSpan04.ToString();//地线档距4
+            BWireSpan05.Text = antivibrationhammer.BWireSpan05.ToString();//地线档距5
+
+            OWireSpan01.Text = antivibrationhammer.OWireSpan01.ToString();//光缆档距1
+            OWireSpan02.Text = antivibrationhammer.OWireSpan02.ToString();//光缆档距2
+            OWireSpan03.Text = antivibrationhammer.OWireSpan03.ToString();//光缆档距3
+            OWireSpan04.Text = antivibrationhammer.OWireSpan04.ToString();//光缆档距4
+            OWireSpan05.Text = antivibrationhammer.OWireSpan05.ToString();//光缆档距5                   
+            SpacerAvgSpan.Text = antivibrationhammer.SpacerAvgSpan.ToString();//间隔棒平均次档距
+
+            // 连接云端数据库jiangbaz表，填写导线间隔棒次档距相关参数
+            query = string.Format(@"SELECT N1,N2,N3,N4,N5,N6,N7,N8,N9,N10,N11,N12,N13,N14,N15,N16,N17,N18,N19,N20,N21,N22,N23,N24,N25,N26,N27,remark FROM {0} WHERE averageSubspan={1}", "spacer", SpacerAvgSpan.Text);
+            List<string> myStringArray = new List<string> { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "备注" };
+            int Col = 28;
+            DataGridViewHelper.CloudToDGV(query, myStringArray, Col, SpacerPara);//调用云端数据库toDataGridView的方法
+            SpacerPara.Rows[0].HeaderCell.Value = "该档最小线长m";
+            SpacerPara.TopLeftHeaderCell.Value = "安装个数";
+            SpacerPara.AutoResizeColumns(DataGridViewAutoSizeColumnsMode.AllCells);// 先自动调整列宽
+            foreach (DataGridViewColumn column in SpacerPara.Columns)//不允许按列排序
+            {
+                column.Width = Math.Max(column.Width, 30); // 设置最小宽度为30
+                column.SortMode = DataGridViewColumnSortMode.NotSortable;
+            }
+
+            // 3 连接本地数据库form_opgw表，填写光缆相关参数
+            query = "SELECT * FROM form_opgw WHERE ID = 1";
+            Opgw opgw = Global.dbProject.GetDataTable(query, null).ToSingleModel<Opgw>();
+            OpgwStrainsection.Text = opgw.OpgwStrainsection.ToString();
+            OpgwTowerhead.Text = opgw.OpgwTowerhead.ToString();
+            OpgwGroundarm.Text = opgw.OpgwGroundarm.ToString();
+            OpgwClamp.Text = opgw.OpgwClamp.ToString();
+            OpgwMargin.Text = opgw.OpgwMargin.ToString();
+            OpgwName.Text = opgw.OpgwName.ToString();
+            MessageBox.Show("恢复出厂设置完毕！");
+        } 
+
+        /// <summary>
+        /// 
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
+        private void 模板等其他内容ToolStripMenuItem1_Click(object sender, EventArgs e)
+        {
+            // 批量上传“模板”文件至数据库中，允许上传的文件格式为“dwg、docx、doc、PDF”格式。
+            OpenFileDialog openFileDialog = new OpenFileDialog();
+            string strSql;
+            string id = Guid.NewGuid().ToString(); // 给ID号搞一个唯一的数值
+            string fformat; // 用来盛放文件格式，及其后面的内容
+            string fname; // 用来盛放文件名，这个文件名不包含路径名
+            int filesize; // 用来盛放文件大小
+            //int fcount = 0; // 用来盛放被选中文件数量
+            int i = 1;
+            string dataBaseName = "files_mb"; // 想要存放数据的数据库名称
+            string fstyle = "模板"; // 存放文件类别名称
+            openFileDialog.Filter = "All files(*.*)|*.*";
+
+            openFileDialog.Title = "请选择文件";
+            openFileDialog.Multiselect = true; // 选择TRUE的时候，是允许同时选择多个文件
+            openFileDialog.FilterIndex = 1; // 选几，就代表打开对话框，默认第几个文件形式。例如1，代表*.docx，3，代表*.PDF
+            MessageBox.Show("请注意，数据库中旧的同文件名文件会被删除！");
+
+            if (openFileDialog.ShowDialog() == DialogResult.OK)
+            {
+                //int fcount = openFileDialog.FileNames.Length; // 被选中文件夹的数量
+                foreach (string s in openFileDialog.FileNames)
+                {
+                    fformat = Path.GetExtension(s); // 得到文件类型
+                    fname = Path.GetFileName(s); // 得到文件名称
+                    using (FileStream fs = new FileStream(s, FileMode.Open))
+                    {
+                        filesize = Convert.ToInt32(fs.Length); // 得到文件大小
+                        byte[] data = new byte[filesize]; // 创建字节数组来保存文件二进制数据
+                        fs.Read(data, 0, filesize); // 得到文件的二进制数据
+
+                        // 连接数据库
+                        using (MySqlConnection conn = new MySqlConnection(Global.SQLConnectionString))
+                        {
+                            conn.Open(); // 打开Mysql数据库
+                            using (MySqlCommand comm = new MySqlCommand())
+                            {
+                                comm.Connection = conn;
+                                comm.CommandTimeout = 90; // 指示执行命令期间在终止尝试和产生错误之前需等待的时间
+
+                                // 删除重复的文件，新的加入必须替掉旧的
+                                comm.CommandText = "DELETE FROM " + dataBaseName + " WHERE 文件名 = @文件名 LIMIT 1";
+                                comm.Parameters.AddWithValue("@文件名", fname);
+                                comm.ExecuteNonQuery();
+
+                                // 插入新文件
+                                strSql = "INSERT INTO " + dataBaseName + " (ID, 文件类别, 文件名, 文件格式, 文件大小, 二进制数据, 创建人, 创建时间) VALUES " +
+                                         "(@ID, @文件类别, @文件名, @文件格式, @文件大小, @二进制数据, @创建人, @创建时间)";
+
+                                comm.CommandText = strSql;
+                                comm.Parameters.Clear(); // 清除之前的参数
+                                comm.Parameters.AddWithValue("@ID", id);
+                                comm.Parameters.AddWithValue("@文件类别", fstyle);
+                                comm.Parameters.AddWithValue("@文件名", fname);
+                                comm.Parameters.AddWithValue("@文件格式", fformat);
+                                comm.Parameters.AddWithValue("@文件大小", filesize);
+                                comm.Parameters.Add("@二进制数据", MySqlDbType.Binary).Value = data; // 保存二进制数的数据流
+                                comm.Parameters.AddWithValue("@创建人", Global.Username);
+                                comm.Parameters.AddWithValue("@创建时间", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+                                comm.ExecuteNonQuery();
+                                i++;
+                            }
+                        }
+                    }
+                }
+
+                MessageBox.Show($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} 全部上传成功!");
+            }
+        }
+
+        //private void 下载ToolStripMenuItem_Click(object sender, EventArgs e)
+        //{
+        //    FolderBrowserDialog folderBrowserDialog = new FolderBrowserDialog();
+        //    folderBrowserDialog.SelectedPath = @"D:\";
+
+        //    if (folderBrowserDialog.ShowDialog() == DialogResult.OK)
+        //    {
+        //        string fileToOpen = "";
+        //        byte[] data = null;
+
+        //        foreach (DataGridViewRow r in DataGridView1.SelectedRows)
+        //        {
+        //            using (MySqlConnection conn = new MySqlConnection())
+        //            {
+        //                conn.ConnectionString = Global.SQLConnectionString;
+        //                conn.Open();
+
+        //                string strSql = $"SELECT 文件名, 二进制数据 FROM " + Cloud + "WHERE 文件名 = '{r.Cells[1].Value}'";
+        //                MySqlCommand comm = new MySqlCommand(strSql, conn);
+
+        //                using (MySqlDataReader dr0 = comm.ExecuteReader())
+        //                {
+        //                    if (dr0.Read())
+        //                    {
+        //                        data = (byte[])dr0["二进制数据"];
+        //                        fileToOpen = System.IO.Path.GetFullPath(folderBrowserDialog.SelectedPath) + "\\" + dr0["文件名"].ToString();
+        //                    }
+        //                    comm.Cancel();
+        //                }
+
+        //                if (!string.IsNullOrEmpty(fileToOpen))
+        //                {
+        //                    try
+        //                    {
+        //                        using (FileStream fs = new FileStream(fileToOpen, FileMode.Create))
+        //                        {
+        //                            fs.Write(data, 0, data.Length);
+        //                        }
+        //                    }
+        //                    catch (Exception ex)
+        //                    {
+        //                        MessageBox.Show(ex.Message, "文件下载失败！");
+        //                        return;
+        //                    }
+        //                }
+        //                else
+        //                {
+        //                    MessageBox.Show("数据库中找不到相关图纸！", "警告提示！");
+        //                }
+        //            }
+        //        }
+        //    }
+        //}       
+        /// <summary>
+        /// 参数设置表格的格式处理和不变化内容填写
+        /// </summary>
+        /// <param name="xlApp"></param>
+        /// <param name="xlWorkSheet"></param>
+        public static void ExcelUnchangingParaSet(Excel.Application xlApp, Excel.Worksheet xlWorkSheet)
+        {
+            //1美化excel表：合并单元格、关键内容涂红色、加边框等
+            Excel.Range range = xlWorkSheet.Range["B2:B15"];
+            range.Font.Color = ColorTranslator.ToOle(Color.Red);//字体改为红色
+            xlWorkSheet.Range["B2:B15"].Font.Color = Excel.XlRgbColor.rgbRed;
+            for (int j = 0; j <= 2; j++)//防振锤安装表，字体改为红色
+            {
+                for (int i = 0; i <= 4; i++)//防振锤安装表，字体改为红色
+                { xlWorkSheet.Cells[3 + j, 7 + 3 * i].Font.Color = Excel.XlRgbColor.rgbRed; }//字体改为红色
+            }
+            xlWorkSheet.Range["E9:AE9"].Font.Color = Excel.XlRgbColor.rgbRed;//字体改为红色
+            xlWorkSheet.Cells[7, 7].Font.Color = Excel.XlRgbColor.rgbRed;//字体改为红色
+            xlWorkSheet.Range["D13:Q13"].Font.Color = Excel.XlRgbColor.rgbRed;//字体改为红色
+            xlWorkSheet.Range["B2:B15"].Font.Color = Excel.XlRgbColor.rgbRed;//字体改为红色
+            xlWorkSheet.Range["E17:M19"].Font.Color = Excel.XlRgbColor.rgbRed;//字体改为红色
+            xlWorkSheet.Range["E21:M22"].Font.Color = Excel.XlRgbColor.rgbRed;//字体改为红色
+
+            xlWorkSheet.Range["A2:B15"].Interior.Color = System.Drawing.ColorTranslator.ToOle(System.Drawing.Color.SkyBlue);//表格底色改为天蓝色
+            xlWorkSheet.Range["D2:V5"].Interior.Color = System.Drawing.ColorTranslator.ToOle(System.Drawing.Color.LightGreen);//表格底色改为浅绿色
+            xlWorkSheet.Range["D8:AE9"].Interior.Color = System.Drawing.ColorTranslator.ToOle(System.Drawing.Color.LightGreen);//表格底色改为浅绿色
+            xlWorkSheet.Range["D12:S13"].Interior.Color = System.Drawing.ColorTranslator.ToOle(System.Drawing.Color.LightGreen);//表格底色改为浅绿色
+            xlWorkSheet.Range["D16:M22"].Interior.Color = System.Drawing.ColorTranslator.ToOle(System.Drawing.Color.LightBlue);//表格底色改为浅蓝色
+
+            xlApp.DisplayAlerts = false; // 关闭警告,避免合并单元格的时候跳出提醒框
+
+            for (int i = 0; i <= 5; i++)//防振锤安装表，合并单元格
+            { xlWorkSheet.Cells[2, 5 + i * 3].Resize(1, 3).Merge(Type.Missing); }
+
+            for (int j = 0; j < 2; j++) //光缆明细表相关参数表，合并单元格
+            {
+                for (int i = 0; i <= 4; i++)
+                { xlWorkSheet.Cells[12 + j, 5 + i * 3].Resize(1, 3).Merge(Type.Missing); }
+            }
+
+            for (int j = 0; j <= 6; j++)//批量设置导线绝缘子、跳线串表，合并单元格
+            {
+                for (int i = 0; i <= 2; i++)
+                { xlWorkSheet.Cells[16 + j, 5 + i * 3].Resize(1, 3).Merge(Type.Missing); }
+            }
+
+            xlWorkSheet.Range["B2:AE22"].HorizontalAlignment = Excel.XlVAlign.xlVAlignCenter; //水平居中
+            xlWorkSheet.Range["D6"].HorizontalAlignment = Excel.XlHAlign.xlHAlignLeft;//水平左对齐
+            xlWorkSheet.Range["D10"].HorizontalAlignment = Excel.XlHAlign.xlHAlignLeft;//水平左对齐
+            xlWorkSheet.Range["D14"].HorizontalAlignment = Excel.XlHAlign.xlHAlignLeft;//水平左对齐
+            xlWorkSheet.Range["B15"].HorizontalAlignment = Excel.XlHAlign.xlHAlignLeft;//水平左对齐
+            xlWorkSheet.Range["E7"].HorizontalAlignment = Excel.XlHAlign.xlHAlignLeft;//水平左对齐
+
+            xlWorkSheet.Range["A2:B15"].Borders.LineStyle = Excel.XlLineStyle.xlContinuous;// 设置边框
+            xlWorkSheet.Range["D2:V5"].Borders.LineStyle = Excel.XlLineStyle.xlContinuous;// 设置边框
+            xlWorkSheet.Range["D8:AE9"].Borders.LineStyle = Excel.XlLineStyle.xlContinuous;// 设置边框
+            xlWorkSheet.Range["D12:S13"].Borders.LineStyle = Excel.XlLineStyle.xlContinuous;// 设置边框
+            xlWorkSheet.Range["D16:M22"].Borders.LineStyle = Excel.XlLineStyle.xlContinuous;// 设置边框
+
+            xlWorkSheet.Range["A:A"].ColumnWidth = 25;
+            xlWorkSheet.Range["B:B"].ColumnWidth = 45;
+            xlWorkSheet.Range["D:D"].ColumnWidth = 25;
+            xlWorkSheet.Range["E:AE"].ColumnWidth = 5;
+
+            //2 填写表格不会变化的内容（黑色字体部分）
+            string[,] arrCANS1 = new string[24, 21] {
+                {"基本信息表", "", "","防振锤安装表", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""},
+                {"工程名称", "", "","每档单侧防振锤数量", "0", "", "", "1", "", "", "2", "", "", "3", "", "", "4", "", "", "5", ""},
+                {"工程号", "", "","导线档距(m)", "0", "~", "", "", "~", "", "", "~", "", "", "~", "", "", "~", "", "", "~"},
+                {"电压等级(kV)", "", "","地线档距(m)", "0", "~", "", "", "~", "", "", "~", "", "", "~", "", "", "~", "", "", "~"},
+                {"回路数", "", "", "光缆档距(m)", "0", "~", "", "", "~", "", "", "~", "", "", "~", "", "", "~", "", "", "~"},
+                {"总相（极）数", "", "", "注：安装数量是指每档内每根线的安装数量。", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""},
+                {"导线分裂数", "", "", "导线间隔棒安装表", "平均次档距(m)", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""},
+                {"地线根数", "", "", "安装数量", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""},
+                {"光缆根数", "", "", "档内线长(m)", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""},
+                {"线长损耗裕度", "", "", "注：该档线长≥对应档内线长时，该档每相/极所需安装的导线间隔棒数量。", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""},
+                {"跳线计算长度(m)", "", "", "光缆明细表相关参数表", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""},
+                {"是否安装间隔棒", "", "", "允许最大耐张段长(m)", "最大塔头高度(m)", "", "", "单侧地线横担长(m)", "", "", "引下夹具间距(m)", "", "", "光缆线长裕度", "", "", "光缆盘号前缀", "", "", "", "" },
+                {"明细表前的说明页数", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""},
+                {"串重裕度", "", "", "注：该档线长≥对应档内线长时，该档每相/极所需安装的导线间隔棒数量。", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""},
+                {"工程概况", "", "", "批量设置导线绝缘子、跳线串", "", "", "", "", "" , "", "", "", "",  "", "",  "", "", "", "", "", ""},
+                {"", "", "", "导线金具串", "绝缘子材质", "", "", "绝缘子型号",  "", "",  "每肢片数", "",  "", "",  "", "", "", "", "", "", ""},
+                {"", "", "", "耐张串", "", "", "", "",  "", "",  "", "",  "", "",  "", "", "", "", "", "", ""},
+                {"", "", "", "悬垂串",  "", "",  "", "",  "", "",  "", "", "", "", "", "", "", "", "", "", ""},
+                {"", "", "", "跳线串",  "", "",  "", "",  "", "",  "", "", "", "", "", "", "" , "", "", "", ""},
+                {"", "", "",  "跳线金具串", "是否需要",  "", "",  "跳线串型号", "",  "", "每塔串数", "", "", "", "", "", "" , "", "", "", ""},
+                {"", "", "",  "跳线串1", "",  "", "",  "", "",  "", "", "", "", "", "", "", "" , "", "", "", ""},
+                {"", "", "", "跳线串2", "",  "", "",  "", "",  "", "",  "", "", "", "", "", "", "", "", "", ""},
+                {"", "", "", "设计人：", "",  "", "",  "", "",  "", "",  "", "", "", "", "", "", "", "", "", ""},
+                {"", "", "", "导出时间：", "",  "", "",  "", "",  "", "",  "", "", "", "", "", "", "", "", "", ""},
+            };
+            xlWorkSheet.Cells[1, 1].Resize(24, 21).Value = arrCANS1;
+
+            int[,] arrCANS2 = new int[1, 27];
+            for (int i = 0; i <= 26; i++)
+            {
+                arrCANS2[0, i] = i + 1;
+            }
+            xlWorkSheet.Cells[8, 5].Resize(1, 27).Value = arrCANS2;
+        }
+        /// <summary>
+        /// 表格工程基本参数内容填写
+        /// </summary>
+        /// <param name="xlWorkSheet"></param>
+        public static void ExcelBasicParaSet(Excel.Worksheet xlWorkSheet)
+        {
+            //3 填写表格会变化的内容（红色字体部分）
+            string[,] arrCANS3 = new string[14, 1] {
+                    {Convert.ToString(Global.Config.ProInf.ProjName)},
+                    {Convert.ToString(Global.Config.ProInf.ProjNum)},
+                    {Convert.ToString(Global.Config.ProInf.ProjVoltage)},
+                    {Convert.ToString(Global.Config.ProInf.ProjCircuit)},
+                    {Convert.ToString(Global.Config.ProInf.ProjPhase)},
+                    {Convert.ToString(Global.Config.ProInf.ProjWire)},
+                    {Convert.ToString(Global.Config.ProInf.ProjGroundwire)},
+                    {Convert.ToString(Global.Config.ProInf.ProjOpgw)},
+                    {Convert.ToString(Math.Round(Global.Config.ProInf.ProjWiremargin,3))},
+                    {Convert.ToString(Global.Config.ProInf.ProjTx)},
+                    {Convert.ToString(Global.Config.ProInf.ProjSpacer)},
+                    {Convert.ToString(Global.Config.ProInf.ProjPage)},
+                    {Convert.ToString(Math.Round(Global.Config.ProInf.ProjStrmargin,2))},
+                    {Convert.ToString(Global.Config.ProInf.ProjAbstract)} };
+            xlWorkSheet.Cells[2, 2].Resize(14, 1).Value = arrCANS3;
+        }
+        /// <summary>
+        /// 绝缘子串爬距的计算
+        /// </summary>
+        /// <param name="material"></param>绝缘子材质
+        /// <param name="type"></param>绝缘子型号
+        /// <param name="voltage"></param>工程电压等级
+        /// <param name="number"></param>绝缘子片数
+        public string Creepage(string material, string type, string voltage, string number)
+        {
+            string Creepage01;
+            string query = "SELECT * FROM insulator WHERE Material = '" + material + "'AND Model = '"+ type + "'";
+            InsulatorX insulatorX= Global.dbSystem.GetDataTable(query, null).ToSingleModel<InsulatorX>();
+
+            string string1 = voltage;//如果是直流线路，则需要把电压等级中的±去掉，才能计算爬电距离
+            if (string1.IndexOf('±') != -1)
+            {string1 = string1.Remove(string1.IndexOf('±'), 1);}            
+            Creepage01 = Convert.ToString(Math.Round(Convert.ToInt16(number) * insulatorX.CreepDistance / Convert.ToInt16(string1) / 10, 2));
+            return Creepage01;
+        }
+        /// <summary>
+        /// 修改控件中所有子控件的前景色
+        /// </summary>
+        /// <param name="container"></param>
+        private void ChangeTextColor(Control container)
+        {
+            foreach (Control control in container.Controls)
+            {
+                // 修改控件的前景色为黑色
+                control.ForeColor = Color.Black;
+                // 如果控件有子控件，递归调用该函数
+                if (control.HasChildren)
+                {
+                    ChangeTextColor(control);
+                }
+            }
+        }
+        /// <summary>
+        /// 
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
+        private void 导地线ToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            Tablename="wire";
+            DBscan DBscanForm01 = new DBscan();   
+            DBscanForm01.Show();
+        }
+        private void 绝缘子ToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            Tablename = "insulator";
+            DBscan DBscanForm01 = new DBscan();
+            DBscanForm01.Show();
+        }
+        private void 防护金具ToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            Tablename = "hardware_protective";
+            DBscan DBscanForm01 = new DBscan();
+            DBscanForm01.Show();
+        }
+        private void 联塔金具ToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            Tablename = "hardware_totower";
+            DBscan DBscanForm01 = new DBscan(); 
+            DBscanForm01.Show();
+        }
+        private void 调长金具ToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            Tablename = "hardware_adjlength";
+            DBscan DBscanForm01 = new DBscan();
+            DBscanForm01.Show();
+        }
+        private void 接地装置ToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            Tablename = "ground_device";
+            DBscan DBscanForm01 = new DBscan(); 
+            DBscanForm01.Show();
+        }
+
+        private void 间隔棒安装方案ToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            Tablename = "spacer_wire";//这里不连接spacer表，而是连接spacer_wire表，因为spacer_wire这个表里包含有导线、参考覆冰等参数，便于设计人员对比选择合适的平均次档距
+            DBscan DBscanForm01 = new DBscan();   
+            DBscanForm01.Show();
+        }
+        private void 气象区ToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            Tablename = "weather";
+            DBscan DBscanForm = new DBscan();//对DBscan这个页面重新实例化，如没这一句则重复操作时会报错。    
+            DBscanForm.Show();
+        }
+
+        private void toolStripMenuItem3_Click(object sender, EventArgs e)
+        {
+            new frmSetCalParameter().ShowDialog();
+        }
+        private void 杆塔明细表ToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            SavePara();
+            Tablename = "生成杆塔明细表";
+            MXB MXB01 = new MXB();
+            MXB01.Show();
+        }
+        private void 定位检查表ToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            SavePara();
+            Tablename = "生成定位检查表";
+            TowerLoad towerLoad = new TowerLoad();
+            towerLoad.Show();
+        }
+        private void 生成材料统计表ToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            SavePara();
+            Tablename = "生成材料统计表";
+            Statistics statistics = new Statistics();
+            statistics.Show();
+        }
+        private void 连续档力学计算ToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            SavePara();
+            new MechanicsGeneral().ShowDialog();
+        }
+
+        private void 第二步全线路批量开荷载ToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            SavePara();
+            Tablename = "全线路杆塔荷载计算";
+            TowerLoad towerLoad = new TowerLoad();
+            towerLoad.Show();
+        }
+        private void toolStripMenuItem1_Click(object sender, EventArgs e)
+        {
+            ChangePW changePW = new ChangePW();
+            changePW.Show();//显示changePW窗口
+        }
+        /// <summary>
+        /// 窗体打开时禁用该事件；
+        /// </summary>
+        private void Jinyong()
+        {
+            ProjCircuit.SelectedIndexChanged -= ProjCircuit_SelectedIndexChanged;
+            ProjVoltage.SelectedIndexChanged -= ProjVoltage_SelectedIndexChanged;
+            ProjWire.ValueChanged -= ProjWire_ValueChanged;
+            SpacerAvgSpan.SelectedIndexChanged -= SpacerAvgSpan_SelectedIndexChanged;
+        }
+
+        /// <summary>
+        /// 窗体完全打开之后，启用该事件
+        /// </summary>
+        private void Qiyong()
+        {
+            ProjCircuit.SelectedIndexChanged += ProjCircuit_SelectedIndexChanged;
+            ProjVoltage.SelectedIndexChanged += ProjVoltage_SelectedIndexChanged;
+            ProjWire.ValueChanged += ProjWire_ValueChanged;
+             SpacerAvgSpan.SelectedIndexChanged += SpacerAvgSpan_SelectedIndexChanged;
+        }
+
+        public void SavePara()
+        {
+            try
+            {
+                Global.Config.ProInf.ProjName = ProjName.Text.ToString();
+                Global.Config.ProInf.ProjNum = ProjNum.Text.ToString();
+                Global.Config.ProInf.ProjVoltage = ProjVoltage.Text.ToString();
+                Global.Config.ProInf.ProjCircuit = Convert.ToByte(ProjCircuit.Text);//回路数，将其转换成数字Byte型
+                Global.Config.ProInf.ProjPhase = Convert.ToByte(ProjPhase.Value);//总相数，将其转换成数字Byte型
+                Global.Config.ProInf.ProjWire = Convert.ToByte(ProjWire.Value);//导线分裂数，将其转换成数字Byte型
+                Global.Config.ProInf.ProjGroundwire = Convert.ToByte(ProjGroundwire.Value);//地线根数，将其转换成数字Byte型                            
+                Global.Config.ProInf.ProjOpgw = Convert.ToByte(ProjOpgw.Value);//OPGW根数，将其转换成数字Byte型                            
+                Global.Config.ProInf.ProjWiremargin = Convert.ToDouble(ProjWiremargin.Text);//导线裕度，将其转换成数字Double型                            
+                Global.Config.ProInf.ProjTx = Convert.ToByte(ProjTx.Text);//OPGW根数，将其转换成数字Byte型                            
+                Global.Config.ProInf.ProjSpacer = Convert.ToString(ProjSpacer.Text);//是否安装间隔棒，将其转换成数字Byte型                            
+                Global.Config.ProInf.ProjPage = Convert.ToByte(ProjPage.Value);//杆塔明细表说明书页数，将其转换成数字Byte型                            
+                Global.Config.ProInf.ProjStrmargin = Convert.ToDouble(ProjStrmargin.Text);//金具裕度，将其转换成数字Double型
+                Global.Config.ProInf.ProjAbstract = ProjAbstract.Text.ToString();
+
+                Global.Config.AVHammer.WireSpan01 = Convert.ToUInt16(WireSpan01.Value);//防振锤，导线档1
+                Global.Config.AVHammer.WireSpan02 = Convert.ToUInt16(WireSpan02.Value);//防振锤，导线档
+                Global.Config.AVHammer.WireSpan03 = Convert.ToUInt16(WireSpan03.Value);//防振锤，导线档
+                Global.Config.AVHammer.WireSpan04 = Convert.ToUInt16(WireSpan04.Value);//防振锤，导线档
+                Global.Config.AVHammer.WireSpan05 = Convert.ToUInt16(WireSpan05.Value);//防振锤，导线档
+
+                Global.Config.AVHammer.BWireSpan01 = Convert.ToUInt16(BWireSpan01.Value);//防振锤，普通地线档1
+                Global.Config.AVHammer.BWireSpan02 = Convert.ToUInt16(BWireSpan02.Value);//防振锤，普通地线档
+                Global.Config.AVHammer.BWireSpan03 = Convert.ToUInt16(BWireSpan03.Value);//防振锤，普通地线档
+                Global.Config.AVHammer.BWireSpan04 = Convert.ToUInt16(BWireSpan04.Value);//防振锤，普通地线档
+                Global.Config.AVHammer.BWireSpan05 = Convert.ToUInt16(BWireSpan05.Value);//防振锤，普通地线档
+
+                Global.Config.AVHammer.OWireSpan01 = Convert.ToUInt16(OWireSpan01.Value);//防振锤，OPGW地线档1
+                Global.Config.AVHammer.OWireSpan02 = Convert.ToUInt16(OWireSpan02.Value);//防振锤，OPGW地线档
+                Global.Config.AVHammer.OWireSpan03 = Convert.ToUInt16(OWireSpan03.Value);//防振锤，OPGW地线档
+                Global.Config.AVHammer.OWireSpan04 = Convert.ToUInt16(OWireSpan04.Value);//防振锤，OPGW地线档
+                Global.Config.AVHammer.OWireSpan05 = Convert.ToUInt16(OWireSpan05.Value);//防振锤，OPGW地线档
+                Global.Config.AVHammer.SpacerAvgSpan = Convert.ToUInt16(SpacerAvgSpan.Text);//导线间隔棒次档距
+
+                Global.Config.OPGW.OpgwStrainsection = Convert.ToUInt16(OpgwStrainsection.Value);//光缆耐张段最大长度
+                Global.Config.OPGW.OpgwTowerhead = Convert.ToDouble(OpgwTowerhead.Text);//塔头高度
+                Global.Config.OPGW.OpgwGroundarm = Convert.ToDouble(OpgwGroundarm.Text);//单侧地线横担长度
+                Global.Config.OPGW.OpgwClamp = Convert.ToDouble(OpgwClamp.Text);//光缆夹具距离
+                Global.Config.OPGW.OpgwMargin = Convert.ToDouble(OpgwMargin.Text);//光缆裕度
+                Global.Config.OPGW.OpgwName = OpgwName.Text.ToString();//光缆盘号
+            }
+            catch (Exception ex01)
+            {
+                MessageBox.Show($"界面上数据不允许为空：{ex01.Message}");
+            }
+
+
+        }
+        private void 结构专业提资单ToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            SavePara();
+            Tablename = "生成杆塔提资表";
+            MXB mxb = new MXB();
+            mxb.Show();
+        }
+        private void 生成光缆明细表ToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            SavePara();
+            Tablename = "生成光缆明细表";
+            MXB MXB01 = new MXB();
+            MXB01.Show();
+        }
+
+
+    }
+}

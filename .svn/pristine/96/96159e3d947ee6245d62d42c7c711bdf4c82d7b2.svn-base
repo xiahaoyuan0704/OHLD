@@ -1,0 +1,120 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+
+namespace OHLD.Model.Structure
+{
+    /// <summary>
+    /// 绝缘子串参数表
+    /// </summary>
+    public class Insulator
+    {
+        /// <summary>
+        /// 绝缘串代号
+        /// </summary>
+        public string name { get; set; }
+
+        /// <summary>
+        /// 总长度(m)
+        /// </summary>
+        public double len { get; set; }
+
+        /// <summary>
+        /// 重量(kg)
+        /// </summary>
+        public double weight { get; set; }
+
+        /// <summary>
+        /// 联数
+        /// </summary>
+        public double linecount { get; set; }
+
+        /// <summary>
+        /// 绝缘子片数
+        /// </summary>
+        public double num { get; set; }
+
+        /// <summary>
+        /// 受风面积(m^2/片) 
+        /// </summary>
+        public double windarea { get; set; }
+
+        /// <summary>
+        /// 绝缘串强度(kN)  
+        /// </summary>
+        public double strength { get; set; }
+
+        /// <summary>
+        /// 运行安全系数
+        /// </summary>
+        public double CoffMaximumload { get; set; }
+
+        /// <summary>
+        /// 年平安全系数
+        /// </summary>
+        public double CoffEverydayloadcount { get; set; }
+
+        /// <summary>
+        /// 断线安全系数
+        /// </summary>
+        public double CoffLinebreakage { get; set; }
+
+        /// <summary>
+        /// 断联安全系数
+        /// </summary>
+        public double Coffstringbreakage { get; set; }
+
+        public Insulator(string name, double len, double weight, double linecount, double num, double windarea, double strength, double coffMaximumload, double coffEverydayloadcount, double coffLinebreakage, double coffstringbreakage)
+        {
+            this.name = name;
+            this.len = len;
+            this.weight = weight;
+            this.linecount = linecount;
+            this.num = num;
+            this.windarea = windarea;
+            this.strength = strength;
+            this.CoffMaximumload = coffMaximumload;
+            this.CoffEverydayloadcount = coffEverydayloadcount;
+            this.CoffLinebreakage = coffLinebreakage;
+            this.Coffstringbreakage = coffstringbreakage;
+        }
+
+        public static string ColumnCHName(string columnName)
+        {
+            switch (columnName)
+            {
+                case "name": return "绝缘串代号";
+                case "len": return "总长度(m)";
+                case "weight": return "重量(kg)";
+                case "linecount": return "联数";
+                case "num": return "绝缘子片数";
+                case "windarea": return "受风面积(m^2 /片)";
+                case "strength": return "绝缘串强度(kN)";
+                case "CoffMaximumload": return "运行安全系数";
+                case "CoffEverydayload": return "年平安全系数";
+                case "CoffLinebreakage": return "断线安全系数";
+                case "CoffStringbreakage": return "断联安全系数";
+            }
+            return null;
+        }
+        public static string ColumnReAS(string[] columns)
+        {
+            if (columns == null)
+            {
+                columns = new string[] { "name", "len", "weight", "linecount", "num", "windarea", "strength", "CoffMaximumload", "CoffEverydayload", "CoffLinebreakage", "CoffStringbreakage" };
+            }
+            List<string> asArr = new List<string>();
+            foreach (string c in columns)
+            {
+
+                string reName = ColumnCHName(c);
+                if (reName != null)
+                {
+                    asArr.Add("[" + c + "] AS [" + reName + "]");
+                }
+            }
+            return string.Join(",", asArr);
+        }
+    }
+}

@@ -1,0 +1,129 @@
+﻿using System;
+using MySql.Data.MySqlClient;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+namespace OHLD
+{
+    class StrWeight
+    {
+        public object[] strweight(string strType, double strAngle, string insMaterial, string insType, int insNum)//绝缘子串的串长\串重\受风面积等，周贺编写
+        {
+            object[] arr = new object[13];//定义一个一维数组，盛放金具串的相关参数
+            string query = "";
+            if (strType != "")
+            {
+                // 连接云端数据库绝缘子“jinjc”表，完成金具串相关计算
+                query = "SELECT DISTINCT * FROM jinjc WHERE 金具串具体型号= @strtype";
+                using (MySqlConnection connection01 = new MySqlConnection(Global.SQLConnectionString))
+                {
+                    MySqlCommand comm01 = new MySqlCommand(query, connection01);
+                    try
+                    {
+                        connection01.Open();
+                        comm01.Parameters.AddWithValue("@strtype", strType);
+
+                        using (MySqlDataReader dr1 = comm01.ExecuteReader())
+                        {
+                            if (dr1.Read())
+                            {
+                                if (dr1["串型"].ToString() == "V型悬垂串" || dr1["串型"].ToString() == "V型跳线串")
+                                {
+                                    arr[1] = Convert.ToInt16(dr1["联数"].ToString()) * insNum * 2; //绝缘子总片数                                    
+                                    arr[6] = Math.Round(Convert.ToDouble(dr1["不含调长金具的串长或V串肢长"].ToString()) * Math.Cos(strAngle / 2 / 180 * Global.Pi) + Convert.ToDouble(dr1["V串联板挂孔以下至最下端子导线长度"].ToString()), 2) / 1000; //V串金具长度，单位折成m
+                                }
+                                else
+                                {
+                                    arr[1] = Convert.ToInt16(dr1["联数"].ToString()) * insNum * 1;//绝缘子总片数                                    
+                                    arr[6] = Convert.ToDouble(dr1["不含调长金具的串长或V串肢长"].ToString()) / 1000;//其他串金具长度，单位折成m
+                                }
+                                arr[4] = Convert.ToDouble(dr1["金具总质量"].ToString());//金具总质量，kg
+                                arr[8] = Convert.ToInt16(dr1["联数"].ToString()) * Convert.ToInt16(dr1["导线分裂数"].ToString());
+                                arr[9] = Convert.ToDouble(dr1["受风面积"].ToString());//金具受风面积，m3
+                                arr[11] = "完成计算!";
+                                arr[12] = Convert.ToInt16(dr1["联数"].ToString());//联数，在荷载计算时需要用到而增加
+                            }
+                            else
+                            { arr[11] = "数据库无此金具串"; }
+                        }
+                    }
+                    catch (MySqlException ex01)
+                    {
+                        MessageBox.Show($"跳线录入出错：{ex01.Message}");
+                    }
+                    finally
+                    {
+                        comm01.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                    }
+                }
+            }
+
+            if (Convert.ToString(arr[11]) != "数据库无此金具串")
+            { 
+                if (insType == "" || insMaterial == "") //这个金具串无绝缘子
+                {
+                    arr[2] = 0;
+                    arr[3] = 0;
+                    arr[0] = 0;
+                    arr[5] = arr[4]; //金具+绝缘子质量
+                    arr[7] = arr[6]; //金具+绝缘子总长，单位折成米
+                    arr[10] = Math.Round(Convert.ToDouble(arr[9]), 2); //受风面积
+                    arr[11] = "该金具串绝缘子数据不全或不需要绝缘子";
+                }
+                else
+                {
+                    query = "SELECT * FROM insulator WHERE 型号 = @instype AND 材质 = @insmaterial";
+                    using (MySqlConnection connection01 = new MySqlConnection(Global.SQLConnectionString))
+                    {
+                        MySqlCommand comm01 = new MySqlCommand(query, connection01);
+                        try
+                        {
+                            connection01.Open();
+                            comm01.Parameters.AddWithValue("@instype", insType);
+                            comm01.Parameters.AddWithValue("@insmaterial", insMaterial);
+
+                            using (MySqlDataReader dr1 = comm01.ExecuteReader())
+                            {
+                                if (dr1.Read())
+                                {
+                                    arr[2] = Convert.ToDouble(dr1["质量"].ToString());
+                                    arr[3] = Convert.ToDouble(dr1["结构高度"].ToString());
+                                    if (insMaterial == "复合")
+                                    {
+                                        arr[0] = Convert.ToDouble(dr1["结构高度"].ToString()) / 240; //按照240mm盘型绝缘子折算复合绝缘子数量
+                                    }
+                                    arr[5] = Convert.ToInt16(arr[1]) * Convert.ToDouble(arr[2]) + Convert.ToDouble(arr[4]);//金具+绝缘子质量
+                                    arr[7] = Math.Round(Convert.ToDouble(arr[6]) + insNum * Convert.ToDouble(arr[3]) / 1000 * Math.Cos(strAngle / 2 / 180 * Global.Pi), 2); //金具+绝缘子总长，单位折成米
+                                    arr[10] = Math.Round(Convert.ToDouble(arr[9]) + Convert.ToDouble(arr[1]) * Convert.ToDouble(dr1["受风面积"].ToString()) * Math.Cos(strAngle / 2 / 180 * Global.Pi), 2);//受风面积
+                                    arr[11] = "完成计算!";
+                                }
+                                else //如果绝缘子栏有参数但数据库中没查到这个绝缘子
+                                {
+                                    arr[2] = 0;
+                                    arr[3] = 0;
+                                    arr[0] = 0;
+                                    arr[5] = arr[4]; //金具+绝缘子质量
+                                    arr[7] = arr[6]; //金具+绝缘子总长，单位折成米
+                                    arr[10] = Math.Round(Convert.ToDouble(arr[9]), 2); //受风面积
+                                    arr[11] = "数据库无此绝缘子";
+                                }
+                            }
+                        }
+                        catch (MySqlException ex01)
+                        {
+                            MessageBox.Show($"跳线录入出错：{ex01.Message}");
+                        }
+                        finally
+                        {
+                            comm01.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                        }
+                    }
+                }
+            }
+
+            return arr;
+        }
+    }
+}

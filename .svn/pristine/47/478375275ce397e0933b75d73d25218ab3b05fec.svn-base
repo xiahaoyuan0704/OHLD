@@ -1,0 +1,1642 @@
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Drawing;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using MySql.Data.MySqlClient;
+using Excel = Microsoft.Office.Interop.Excel;
+using DevExpress.XtraEditors;
+using System.Data.OleDb;//连接本地access数据库需要使用这个命名空间
+using OHLD.Model;
+using OHLD.Model.Structure;
+using OHLD.Common;
+
+namespace OHLD.UI
+{
+    public partial class MechanicsGeneral : Form
+    {
+        
+        public MechanicsGeneral()
+        {
+            InitializeComponent();
+            DataGridViewHelper.AddRowNumbers(this.dataGridView1);//datagridview添加行号
+            DataGridViewHelper.AddRowNumbers(this.dataGridView2);//datagridview添加行号
+
+            //Hjz0.ValueChanged += new EventHandler(Hjz0_ValueChanged);
+            //Hjzb.ValueChanged += new EventHandler(Hjzb_ValueChanged);
+        }
+        private bool isLoading = false;//用于界面初始化阶段避免触发其他combobox的值改变事件
+
+        private void MechanicsGeneral_Load(object sender, EventArgs e)
+        {
+            isLoading = true;
+            wirename.DropDownStyle = ComboBoxStyle.DropDownList;//让这个控件只读，避免操作人员乱写
+            Bwirename.DropDownStyle = ComboBoxStyle.DropDownList;//让这个控件只读，避免操作人员乱写
+            Weathername.DropDownStyle = ComboBoxStyle.DropDownList;//让这个控件只读，避免操作人员乱写
+            defines.DropDownStyle = ComboBoxStyle.DropDownList;//让这个控件只读，避免操作人员乱写
+            Grh0.DropDownStyle = ComboBoxStyle.DropDownList;//让这个控件只读，避免操作人员乱写
+
+            // 连接云端数据库wire表，将其中型号赋值给wirename\Bwirename的Combobox
+            string query = "SELECT DISTINCT name FROM wire";
+            OverHLDesign.FillComboBoxFromMySql(query, wirename, "name");// 连接云端数据库insulator表，为ComboBox：wirename下拉选项赋name值
+            OverHLDesign.FillComboBoxFromMySql(query, Bwirename, "name");// 连接云端数据库insulator表，为ComboBox：wirename下拉选项赋name值
+            // 连接云端数据库weather表，将其中“气象区名称”赋值给Weathername的Combobox
+            query = "SELECT DISTINCT WeatherName FROM weather";
+            OverHLDesign.FillComboBoxFromMySql(query, Weathername, "WeatherName");// 连接云端数据库insulator表，为ComboBox：wirename下拉选项赋name值
+
+            everydaytension.Minimum = 1;//设置安全裕度最大最小值
+            everydaytension.Maximum = 100;
+
+            Hjz0.Minimum = 5;//设置线对地平均高度最大最小值
+            Hjz0.Maximum = 500;
+            BHjz0.Minimum = 5;//设置地线对地平均高度最大最小值
+            BHjz0.Maximum = 500;
+
+            ds0.Minimum = 1;//设置代表档距步长最大最小值
+            ds0.Maximum = 50;
+
+            T03.Minimum = 1;//设置温度步长最大最小值
+            T03.Maximum = 10;
+
+            Fbpercent.Minimum = 1;//设置覆冰验算最大张力百分数最大最小值
+            Fbpercent.Maximum = 100;
+
+            LineType.Items.Add("一般线路");
+            LineType.Items.Add("大跨越");
+
+            defines.Items.Add("1");
+            defines.Items.Add("2");
+            defines.Items.Add("3");
+            defines.Items.Add("4");
+
+            Grh0.Items.Add("A");
+            Grh0.Items.Add("B");
+            Grh0.Items.Add("C");
+            Grh0.Items.Add("D");
+
+            // 连接本地数据库form_wire表填，写入工程基本参数
+            query = "SELECT * FROM form_wire WHERE ID = 2";
+            MechanicsGF mechanicsGF = Global.dbProject.GetDataTable(query, null).ToSingleModel<MechanicsGF>();          
+            wirename.Text = mechanicsGF.wirename.ToString();//导线型号
+            Hjz0.Text = mechanicsGF.Hjz0.ToString();//线对地平均高度
+            fsafety.Text = mechanicsGF.fsafety.ToString();//线设计安全系数
+            everydaytension.Text = mechanicsGF.everydaytension.ToString();//线平均运行张力
+            ds1.Text = mechanicsGF.ds1.ToString();//最小代表档距
+            ds2.Text = mechanicsGF.ds2.ToString();//最大代表档距
+            ds0.Text = mechanicsGF.dsstep.ToString();//计算步长
+            Bwirename.Text = mechanicsGF.Bwirename.ToString();//地线型号
+            BHjz0.Text = mechanicsGF.BHjz0.ToString();//地线对地平均高度
+            ls.Text = mechanicsGF.ls.ToString();//导地线水平距离
+            lh.Text = mechanicsGF.lh.ToString();//导地线垂直距离
+            defines.Text = mechanicsGF.defines.ToString();//导地线配合公式
+            LineType.Text = mechanicsGF.LineType.ToString();//线路类型
+            Hjzc.Text = mechanicsGF.Hjzc.ToString();//下相导线对地平均高度
+            Hjzb.Text = mechanicsGF.Hjzb.ToString();//中相导线对地平均高度
+            Hjza.Text = mechanicsGF.Hjza.ToString();//上相导线对地平均高度
+            Grh0.Text = mechanicsGF.Grh0.ToString();//地面粗糙度
+            Weathername.Text = mechanicsGF.Weathername.ToString();//气象区名称
+            T01.Text = mechanicsGF.T01.ToString();//最低架线温度
+            T02.Text = mechanicsGF.T02.ToString();//最高架线温度
+            T03.Text = mechanicsGF.Tstep.ToString();//架线温度步长
+            Fbpercent.Text = mechanicsGF.Fbpercent.ToString();//最大张力百分数
+            Fbtemp.Text = mechanicsGF.Fbtemp.ToString();//覆冰验算温度
+            Fbwind.Text = mechanicsGF.Fbwind.ToString();//覆冰验算风速
+
+            ds1.Minimum = 5;//设置最小代表档距最大最小值
+            ds1.Maximum = ds2.Value;
+            ds2.Minimum = ds1.Value;//设置最大代表档距最大最小值
+            ds2.Maximum = 2000;
+
+            Hjzc.Minimum = 5;//设置下相对地平均高度最大最小值
+            Hjzc.Maximum = 500;
+            Hjzb.Minimum = Hjzc.Value;//设置中相对地平均高度最大最小值
+            Hjzb.Maximum = 500;
+            Hjza.Minimum = Hjzc.Value;//设置上相对地平均高度最大最小值
+            Hjza.Maximum = 500;
+            dataGridView1.ColumnCount = 4; // 设置dataGridView1列数
+            dataGridView1.RowCount = 18; // 设置dataGridView1行数
+
+            T01.Minimum = -50;//设置起始温度最大最小值
+            T01.Maximum = 50;
+            T02.Minimum = T01.Value;//设置终止温度最大最小值
+            T02.Maximum = 50;
+
+            int[] widthdata = { 90, 85, 85, 85 };// 设置dataGridView1的列宽
+            for (int i = widthdata.Length - 1; i >= 0; i--)
+            {dataGridView1.Columns[i].Width = widthdata[i];}
+
+            foreach (DataGridViewColumn column in dataGridView1.Columns)// 设置列头单元格的样式
+            {                
+                DataGridViewCellStyle headerStyle = new DataGridViewCellStyle();
+                headerStyle.Alignment = DataGridViewContentAlignment.MiddleCenter; // 设置文字居中
+                column.HeaderCell.Style = headerStyle;
+            }
+            dataGridView1.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;//居中对齐
+            dataGridView1.AlternatingRowsDefaultCellStyle.BackColor = Color.AliceBlue; // 设置行交替色
+            // 为每一列设置名称
+            dataGridView1.Columns[0].HeaderCell.Value = "工况";
+            dataGridView1.Columns[1].HeaderCell.Value = "气温(℃)";
+            dataGridView1.Columns[2].HeaderCell.Value = "风速(m/s)";
+            dataGridView1.Columns[3].HeaderCell.Value = "覆冰(mm)";
+
+            // 5 连接本地数据库，填写dataGridView2相关参数
+            query = string.Format(@"SELECT * FROM {0}", "loadweather");
+            List<string> DG_ProjDataHeader = new List<string> { "工况", "气温(℃)", "风速(m/s)", "覆冰(mm)", "计算高度(m)" };
+            int Col = 5;//ACCESS数据库中有几列放在DataGridView中，就取几，用于给表头列重新添加表头名称
+            DataGridViewHelper.AccessToDGV(query, DG_ProjDataHeader, Col, dataGridView2);
+            foreach (DataGridViewColumn column in dataGridView2.Columns)//不允许按列排序
+            { column.SortMode = DataGridViewColumnSortMode.NotSortable; }
+            int[] widthdata1 = { 90, 85, 85, 85, 95 };// 设置dataGridView2的列宽
+            for (int i = widthdata1.Length - 1; i >= 0; i--)
+            {
+                dataGridView2.Columns[i].Width = widthdata1[i];
+            }
+
+            query = $"SELECT * FROM wire WHERE name = '{wirename.Text}'";//查询导地线参数
+            Conductor conductor = Global.dbSystem.GetDataTable(query, null).ToSingleModel<Conductor>();
+            // 输出查询结果
+            dxjm.Text = conductor.area.ToString();//截面积mm2
+            wire_diameter.Text = conductor.diameter.ToString();//直径mm
+            RTS.Text = conductor.RTS.ToString();//拉断力N
+            wire_weight.Text = conductor.weight.ToString();//单位质量kg/m
+            elas.Text = conductor.elas.ToString();//弹性模量
+            alpha.Text = conductor.alpha.ToString();//温度膨胀系数1/℃
+            linef.Text = conductor.linef.ToString();//新线系数
+            coolvalue.Text = conductor.coolvalue.ToString();//新线降温值
+
+            TowerLoad_checkBox.Checked = true;//默认复选框都是选择状态
+            WindSide_checkBox.Checked = true;
+            Definejx.Checked = true;
+            Definefb.Checked = true;
+
+            NewDATA1();
+            //NewDATA2();
+            isLoading = false;// 初始化完成
+        }
+
+        private void wirename_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (isLoading) return;//仅用来防止在初始化时触发事件
+            // 连接云端数据库wire表，将其中型号赋值给wirename的Combobox
+            string query = $"SELECT * FROM wire WHERE name = '{wirename.Text}'";//查询导地线参数
+            Conductor conductor = Global.dbSystem.GetDataTable(query, null).ToSingleModel<Conductor>();
+            // 输出查询结果
+            dxjm.Text = conductor.area.ToString();//截面积mm2
+            wire_diameter.Text = conductor.diameter.ToString();//直径mm
+            RTS.Text = conductor.RTS.ToString();//拉断力N
+            wire_weight.Text = conductor.weight.ToString();//单位质量kg/m
+            elas.Text = conductor.elas.ToString();//弹性模量
+            alpha.Text = conductor.alpha.ToString();//温度膨胀系数1/℃
+            linef.Text = conductor.linef.ToString();//新线系数
+            coolvalue.Text = conductor.coolvalue.ToString();//新线降温值
+
+            NewDATA1();
+            NewDATA2();
+        }
+
+        private void Bwirename_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            // 连接云端数据库wire表，将其中型号赋值给Bwirename的Combobox
+            if (isLoading) return;//仅用来防止在初始化时触发事件
+            string query = "SELECT * FROM wire WHERE name = @type";
+            using (MySqlConnection connection01 = new MySqlConnection(Global.SQLConnectionString))
+            {
+                MySqlCommand comm01 = new MySqlCommand(query, connection01);
+                try
+                {
+                    connection01.Open();
+                    comm01.Parameters.AddWithValue("@type", Bwirename.Text);
+                    using (MySqlDataReader dr1 = comm01.ExecuteReader())
+                    {
+                        while (dr1.Read())
+                        {
+                            // 输出查询结果
+                            Bdxjm.Text = dr1["area"].ToString();//截面积mm2
+                            Bwire_diameter.Text = dr1["diameter"].ToString();//直径mm
+                            BRTS.Text = dr1["RTS"].ToString();//拉断力N
+                            Bwire_weight.Text = dr1["weight"].ToString();//单位质量kg/m
+                            Belas.Text = dr1["elas"].ToString();//弹性模量
+                            Balpha.Text = dr1["alpha"].ToString();//温度膨胀系数1/℃
+                            Blinef.Text = dr1["linef"].ToString();//新线系数
+                            Bcoolvalue.Text = dr1["coolvalue"].ToString();//新线降温值℃
+                        }
+                    }
+                }
+                catch (MySqlException ex11)
+                {
+                    Console.WriteLine(ex11.Message);
+                }
+                finally
+                {
+                    comm01.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                }
+            }
+        }
+        private void ds1_ValueChanged(object sender, EventArgs e)
+        {
+            if (isLoading) return;//仅用来防止在初始化时触发事件
+            ds2.Minimum = ds1.Value;//最小代表档距确定后，最大代表档距必须不小于它
+        }
+        private void ds2_ValueChanged(object sender, EventArgs e)
+        {
+            if (isLoading) return;//仅用来防止在初始化时触发事件
+            ds1.Maximum = ds2.Value;//最小代表档距确定后，最大代表档距必须不小于它
+        }
+        private void Hjzc_ValueChanged(object sender, EventArgs e)
+        {
+            if (isLoading) return;//仅用来防止在初始化时触发事件
+            Hjza.Minimum = Hjzc.Value;
+            Hjzb.Minimum = Hjzc.Value;
+        }
+        private void T01_ValueChanged(object sender, EventArgs e)
+        {
+            if (isLoading) return;//仅用来防止在初始化时触发事件
+            T02.Minimum = T01.Value;//设置终止温度最大最小值
+            T02.Maximum = 50;
+        }
+        private void T02_ValueChanged(object sender, EventArgs e)
+        {
+            if (isLoading) return;//仅用来防止在初始化时触发事件
+            T01.Minimum = -50;//设置终止温度最大最小值
+            T01.Maximum = T02.Value;
+        }
+
+        private void button1_Click(object sender, EventArgs e)//这个按钮用于将数据保存到本地数据库里
+        {
+            string query = "UPDATE form_wire SET " +
+                "wireName = @wirename," +
+                "Hjz0 = @Hjz0," +
+                "fsafety = @fsafety," +
+                "everydaytension = @everydaytension," +
+                "ds1 = @ds1," +
+                "ds2 = @ds2," +
+                "dsstep = @ds0," +
+                "Bwirename = @Bwirename," +
+                "BHjz0 = @BHjz0," +
+                "ls = @ls," +
+                "lh = @lh," +
+                "defines = @defines," +
+                "LineType = @LineType," +
+                "Hjza = @Hjza," +
+                "Hjzb = @Hjzb," +
+                "Hjzc = @Hjzc," +
+                "Weathername = @Weathername," +
+                "Grh0 = @Grh," +
+                "T01 = @T01," +//最低架线温度
+                "T02 = @T02," +//最高架线温度
+                "Tstep = @T03," +//架线温度步长
+                "Fbpercent = @Fbpercent," +//最大张力百分数
+                "Fbtemp = @Fbtemp," +//覆冰验算温度
+                "Fbwind = @Fbwind" +//覆冰验算风速
+                "  WHERE ID = 2";//载入工程数据到本地数据库。
+
+            using (OleDbConnection conn2 = new OleDbConnection(Global.LocalConnectionString))
+            {
+                OleDbCommand cmd = new OleDbCommand(query, conn2);
+
+                cmd.Parameters.AddWithValue("@wirename", wirename.Text);
+                cmd.Parameters.AddWithValue("@Hjz0", Hjz0.Text);
+                cmd.Parameters.AddWithValue("@fsafety", fsafety.Text);
+                cmd.Parameters.AddWithValue("@everydaytension", everydaytension.Text);
+                cmd.Parameters.AddWithValue("@ds1", ds1.Text);
+                cmd.Parameters.AddWithValue("@ds2", ds2.Text);
+                cmd.Parameters.AddWithValue("@ds0", ds0.Text);
+                cmd.Parameters.AddWithValue("@Bwirename", Bwirename.Text);
+                cmd.Parameters.AddWithValue("@BHjz0", BHjz0.Text);
+                cmd.Parameters.AddWithValue("@ls", ls.Text);
+                cmd.Parameters.AddWithValue("@lh", lh.Text);
+                cmd.Parameters.AddWithValue("@defines", defines.Text);
+                cmd.Parameters.AddWithValue("@LineType", LineType.Text);
+                cmd.Parameters.AddWithValue("@Hjza", Hjza.Text);
+                cmd.Parameters.AddWithValue("@Hjzb", Hjzb.Text);
+                cmd.Parameters.AddWithValue("@Hjzc", Hjzc.Text);
+                cmd.Parameters.AddWithValue("@Weathername", Weathername.Text);
+                cmd.Parameters.AddWithValue("@Grh", Grh0.Text);
+                cmd.Parameters.AddWithValue("@T01", T01.Text);
+                cmd.Parameters.AddWithValue("@T02", T02.Text);
+                cmd.Parameters.AddWithValue("@T03", T03.Text);
+                cmd.Parameters.AddWithValue("@Fbpercent", Fbpercent.Text);
+                cmd.Parameters.AddWithValue("@Fbtemp", Fbtemp.Text);
+                cmd.Parameters.AddWithValue("@Fbwind", Fbwind.Text);
+
+                conn2.Open(); // 打开ACCESS数据库
+                int result = cmd.ExecuteNonQuery();
+                conn2.Close();             
+                DataGridViewHelper.BulkInsertDataGridToAccess(this.dataGridView2, "loadweather", Global.LocalConnectionString);// 添加至loadweather新记录
+                dataGridView2.Columns[0].HeaderCell.Value = "工况";
+                dataGridView2.Columns[1].HeaderCell.Value = "气温(℃)";
+                dataGridView2.Columns[2].HeaderCell.Value = "风速(m/s)";
+                dataGridView2.Columns[3].HeaderCell.Value = "覆冰(mm)";
+                dataGridView2.Columns[4].HeaderCell.Value = "计算高度(m)";
+
+            }
+        }
+        private void Hjz0_ValueChanged(object sender, EventArgs e)
+        {
+            if (isLoading) return;//仅用来防止在初始化时触发事件
+            NewDATA1();
+        }
+        private void Weathername_SelectedIndexChanged(object sender, EventArgs e)//气象区名称的变化，会让下面的数据变化
+        {
+            if (isLoading) return;//仅用来防止在初始化时触发事件
+            NewDATA1();
+            NewDATA2();
+        }
+
+        private void Grh0_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (isLoading) return;//仅用来防止在初始化时触发事件
+            NewDATA1();
+            NewDATA2();
+        }
+
+        private void Hjzb_ValueChanged(object sender, EventArgs e)
+        {
+            if (isLoading) return;//仅用来防止在初始化时触发事件
+            NewDATA2();
+        }
+        private void Star_Click(object sender, EventArgs e)
+        {
+
+            if (TowerLoad_checkBox.Checked == true)
+            {
+                // 对编辑的计算工况进行存储
+                for (int i = dataGridView2.Rows.Count - 1; i >= 0; i--)
+                {
+                    bool hasEmptyCell = false;
+                    DataGridViewRow row = dataGridView2.Rows[i];
+
+                    // 跳过新行（未提交的行）
+                    if (row.IsNewRow) continue;
+
+                    // 检查每个单元格
+                    foreach (DataGridViewCell cell in row.Cells)
+                    {
+                        if (cell.Value == null || string.IsNullOrWhiteSpace(cell.Value.ToString()))
+                        {
+                            hasEmptyCell = true;
+                            break; // 发现空单元格即可停止检查该行
+                        }
+                    }
+
+                    // 删除包含空单元格的行
+                    if (hasEmptyCell)
+                    {
+                        dataGridView2.Rows.Remove(row);
+                    }
+                }
+                DataGridViewHelper.BulkInsertDataGridToAccess(this.dataGridView2, "loadweather", Global.LocalConnectionString);// 添加至loadweather新记录
+
+            }
+            //this.Hide();
+            Cal_mechanical_properties(); // 调用下一个函数机械计算
+            //this.Show();
+
+        }
+        /// <summary>
+        /// 力学计算主程序
+        /// </summary>
+
+        private void Cal_mechanical_properties()
+        {
+            Excel.Application xlApp = null;
+            Excel.Workbook xlWorkBook = null;
+            Excel.Worksheet xlWorkSheet = null;
+            try
+            {
+                xlApp = new Excel.Application();
+
+                if (xlApp == null)
+                {
+                    MessageBox.Show("无法启动Excel，可能没有安装Excel或者安装不正确。");
+                    return;
+                }
+                xlWorkBook = xlApp.Workbooks.Add();
+
+                xlWorkBook = xlApp.Workbooks.Add();
+                xlWorkSheet = xlWorkBook.Sheets["Sheet1"];            
+                string Result_shname = "力学特性计算书";//生成表格的名称
+                xlWorkSheet.Name = Result_shname;
+
+                //1 填写导线规格与设计参数
+                xlWorkSheet.Range["a:z"].Font.Size = 10;
+                xlWorkSheet.Range["a1"].Value = wirename.Text + "线参数及设计计算书" + "         " + "计算软件版本号：V" + Application.ProductVersion+"        " + DateTime.Now.ToString();
+               
+                string[,] arrCANS1 = new string[11, 6] {
+                    {"", "名  称", "","符号", "数值", "单位"},
+                    {"导线规格：", "计算截面", "","A", dxjm.Text, "mm^2"},
+                    {"", "外径", "","d", wire_diameter.Text, "mm"},
+                    {"", "额定拉断力", "","Tp", RTS.Text, "N"},
+                    {"", "单位长度重量", "", "W", wire_weight.Text, "kg/m"},
+                    {"", "弹性系数", "", "E", elas.Text, "Mpa"},
+                    {"", "温度膨胀系数", "", "α", alpha.Text, "１/℃"},
+                    {"", "新线系数", "", "linef", linef.Text, ""},
+                    {"设计参数：", "设计安全系数", "", "F", fsafety.Text, ""},
+                    {"", "平均运行张力", "", "C", everydaytension.Value+"%Tp", "N"},
+                    {"", "重力加速度", "", "g", Global.CalPara.TxG.ToString(), "ｍ/ｓ^2"},
+                };
+                xlWorkSheet.Cells[2, 1].Resize(11, 6).Value = arrCANS1;
+                for(int i = 1; i <= 11; i++)
+                {
+                    xlWorkSheet.Range["b1:c1"].Offset[i, 0].Merge();
+                }
+                xlWorkSheet.Range["b2:c12"].HorizontalAlignment = Excel.XlHAlign.xlHAlignCenter;
+
+                //2 填写气象条件
+                double Tmax = Convert.ToDouble(RTS.Text) * Convert.ToDouble(linef.Text) / Convert.ToDouble(fsafety.Text);//档间安全系数下最大允许使用张力，判断控制条件
+                double Tpj = Convert.ToDouble(RTS.Text) * Convert.ToDouble(linef.Text) * Convert.ToDouble(everydaytension.Text)*0.01; //平均运行最大允许使用张力，判断控制条件
+                int tnum = dataGridView1.Columns.Count;//气象条件列数
+                int wnum = dataGridView1.Rows.Count;//气象条件行数
+                object[,] weatherdata = new object[wnum, tnum];//气象条件数据
+                double[] Hjz = new double[wnum];//风速参考基准高度
+                int krow = 0;
+                if (TowerLoad_checkBox.Checked == true)
+                {
+                    // 增加杆塔荷载计算工况
+                    int wnum0 = dataGridView2.Rows.Count - 1;
+                    krow = wnum + wnum0;
+                    // 用Hjz存储各工况的风速参考基准高度
+                    weatherdata = new object[wnum + wnum0, tnum];
+                    Hjz = new double[wnum + wnum0];
+
+                    // 处理dataGridView1数据
+                    for (int i = 0; i < wnum; i++)
+                    {
+                        for (int j = 0; j < tnum; j++)
+                        {
+                            try
+                            {
+                                if (j == 0)
+                                {
+                                    // 第一列为字符，2~4为汉字
+                                    weatherdata[i, j] = dataGridView1.Rows[i].Cells[j].Value?.ToString();
+                                }
+                                else
+                                {
+                                    double.TryParse(dataGridView1.Rows[i].Cells[j].Value?.ToString(), out double numVal);
+                                    weatherdata[i, j] = numVal;
+                                }
+                            }
+                            catch { }
+                        }
+
+                        if (i == 2)
+                        {
+                            // 大风工况按导线对地平均高度计算
+                            Hjz[i] = Convert.ToDouble(Hjz0.Value);
+                        }
+                        else
+                        {
+                            // 其他工况均按10米基准风计算
+                            Hjz[i] = 10;
+                        }
+                    }
+
+                    // 处理dataGridView2数据
+                    for (int i = 0; i < wnum0; i++)
+                    {
+                        for (int j = 0; j < tnum; j++)
+                        {
+                            try
+                            {
+                                if (j == 0)
+                                {
+                                    // 第一列为字符，2~4为汉字
+                                    weatherdata[wnum + i, j] = dataGridView2.Rows[i].Cells[j].Value?.ToString();
+                                }
+                                else
+                                {
+                                    double.TryParse(dataGridView2.Rows[i].Cells[j].Value?.ToString(), out double numVal);
+                                    weatherdata[wnum + i, j] = numVal;
+                                }
+                            }
+                            catch { }
+                        }
+                        double.TryParse(dataGridView2.Rows[i].Cells[tnum].Value?.ToString(), out double numVal01);
+                        Hjz[wnum + i] = numVal01;
+                    }
+
+                    wnum = wnum + wnum0;
+                }
+                else
+                {
+                    // 用Hjz存储各工况的风速参考基准高度
+                    krow = wnum;
+                    weatherdata = new object[wnum, tnum];
+                    Hjz = new double[wnum];
+
+                    // 处理MSHFlexGrid1数据
+                    for (int i = 0; i < wnum; i++)
+                    {
+                        for (int j = 0; j < tnum; j++)
+                        {
+                            try
+                            {
+                                if (j == 0)
+                                {
+                                    // 第一列为字符，2~4为汉字
+                                    weatherdata[i, j] = dataGridView1.Rows[i].Cells[j].Value?.ToString();
+                                }
+                                else
+                                {
+                                    double.TryParse(dataGridView1.Rows[i].Cells[j].Value?.ToString(), out double numVal);
+                                    weatherdata[i, j] = numVal;
+                                }
+                            }
+                            catch { }
+                        }
+
+                        if (i == 2)
+                        {
+                            // 大风工况按导线对地平均高度计算
+                            Hjz[i] = Convert.ToDouble(Hjz0.Value);
+                        }
+                        else
+                        {
+                            // 其他工况均按10米基准风计算
+                            Hjz[i] = 10;
+                        }
+                    }
+                }
+
+                //定义地面粗糙度系数，fgrh1、fgrh2为地面粗糙度指数
+                double fgrh1 = 0;
+                double fgrh2 = 0;
+                double[] a = new double[wnum];       // 风压不均匀系数,一维数组 
+                double[] bf = new double[wnum];      // 覆冰不均匀系数bf,一维数组
+                double Usc; // 线型系数u
+                //定义导线荷载计算中的自荷载、冰荷载、风荷载、综合荷载、覆冰增大系数
+                double[,] dx = new double[wnum, 3];  // 0、1、2三列，分别对应：自荷载、冰荷载、风荷载
+                double[] hz = new double[wnum];      // 综合荷载，一维数组
+
+                if (Global.CalPara.CodeVersion == "DLT 5582-2020") // 如果采用新国标DLT 5582-2020计算
+                {
+                    double I10 = 0; // 地面粗糙度系数，I10为10米高度名义湍流强度
+                    double[] Bc = new double[wnum]; // 导线阵风系数
+                    double[] aL = new double[wnum]; // 档距折减系数
+
+                    // 地面粗糙度系数选择
+                    switch (Global.CalPara.Grh)
+                    {
+                        case "A":
+                            I10 = 0.12;
+                            fgrh1 = 1.284;
+                            fgrh2 = 0.12;
+                            break;
+                        case "B":
+                            I10 = 0.14;
+                            fgrh1 = 1;
+                            fgrh2 = 0.15;
+                            break;
+                        case "C":
+                            I10 = 0.23;
+                            fgrh1 = 0.544;
+                            fgrh2 = 0.22;
+                            break;
+                        case "D":
+                            I10 = 0.39;
+                            fgrh1 = 0.262;
+                            fgrh2 = 0.3;
+                            break;
+                    }
+
+                    // 有风工况下导线体型系数
+                    Usc = Convert.ToDouble(wire_diameter.Text) < 17 ? 1.1 : 1;
+
+                    for (int i = 0; i < wnum; i++) // C#数组索引从0开始
+                    {
+                        // 阵风系数计算
+                        Bc[i] = 0.9 * (1 + 2 * 2.5 * I10 * Math.Pow(Hjz[i] / 10, -fgrh2));
+
+                        // 档距折减系数计算
+                        aL[i] = 1 / (1 + 5 * I10 * Math.Pow(Hjz[i] / 10, -fgrh2));
+
+                        dx[i, 0] = Convert.ToDouble(wire_weight.Text) * Global.CalPara.TxG;// 导线自荷载
+
+                        // 导线冰荷载
+                        dx[i, 1] = Global.CalPara.TxG * Global.CalPara.TxIcedensity * Math.PI * Convert.ToDouble(weatherdata[i, 3]) * (Convert.ToDouble(weatherdata[i, 3]) + Convert.ToDouble(wire_diameter.Text)) / 1000;
+
+                        // 导线风荷载计算
+                        if (Convert.ToDouble(weatherdata[i, 3]) == 0) // 无冰工况
+                        {
+                            dx[i, 2] = fgrh1 * Math.Pow(Hjz[i] / 10, 2 * fgrh2) * Math.Pow(Convert.ToDouble(weatherdata[i, 2]), 2) * (Convert.ToDouble(wire_diameter.Text) + 2 * Convert.ToDouble(weatherdata[i, 3])) * Usc * Bc[i] * aL[i] / 1600;
+                        }
+                        else // 有冰工况
+                        {
+                            dx[i, 2] = fgrh1 * Math.Pow(Hjz[i] / 10, 2 * fgrh2) * Math.Pow(Convert.ToDouble(weatherdata[i, 2]), 2) * (Convert.ToDouble(wire_diameter.Text) + 2 * Convert.ToDouble(weatherdata[i, 3])) * 1.1 * Bc[i] * aL[i] / 1600;
+                        }
+
+                        // 存储导线荷载
+                        hz[i] = Math.Sqrt(Math.Pow(dx[i, 0] + dx[i, 1], 2) + Math.Pow(dx[i, 2], 2));
+                    }
+                    
+                    xlWorkSheet.Range["A14:H14"].Value = new object[] { "气象条件：", "工况", "温度(℃)", "风速(m/s)", "覆冰(mm)", "Bc", "aL", "Yc" };
+                    xlWorkSheet.Range["B15"].Resize[wnum, 4].Value = weatherdata;
+                    double[,] ARR = new double[wnum, 3];//创建一个二维数组将Bc、aL这两个一维数组，包括覆冰的0.9放进去
+                    for (int i = 0; i < wnum; i++)
+                    {
+                        ARR[i, 0] = Bc[i];
+                        ARR[i, 1] = aL[i];
+                        ARR[i, 2] = 0.9;
+                    }
+                    xlWorkSheet.Range["F15"].Resize[wnum, 3].Value = ARR;
+                    xlWorkSheet.Range["F15"].Resize[wnum, 2].NumberFormatLocal = "0.000";
+
+                }
+                else // 按旧规范GB50545-2010等计算线荷载
+                {
+                    // 地面粗糙度系数选择
+                    switch (Global.CalPara.Grh)
+                    {
+                        case "A":
+                            fgrh1 = 1.379;
+                            fgrh2 = 0.12;
+                            break;
+                        case "B":
+                            fgrh1 = 1;
+                            fgrh2 = 0.16;
+                            break;
+                        case "C":
+                            fgrh1 = 0.616;
+                            fgrh2 = 0.22;
+                            break;
+                        case "D":
+                            fgrh1 = 0.318;
+                            fgrh2 = 0.3;
+                            break;
+                    }
+
+                    // 有风工况下导线体型系数
+                    Usc = Convert.ToDouble(wire_diameter.Text) < 17 ? 1.2 : 1.1;
+                    for (int i = 0; i < wnum; i++)
+                    {
+                        // 覆冰增大系数B
+                        double icethickness = Convert.ToDouble(weatherdata[i, 3]);
+                        if (icethickness == 0)// Then '无冰工况，覆冰增大系数B=1
+                        {
+                            bf[i] = 1;
+                        }
+                        else if (icethickness <= 5)
+                        {
+                            bf[i] = Global.CalPara.Bf1;
+                        }
+                        else if (icethickness <= 10)
+                        {
+                            bf[i] = Global.CalPara.Bf2;
+                        }
+                        else if (icethickness <= 15)
+                        {
+                            bf[i] = Global.CalPara.Bf3;
+                        }
+                        else if (icethickness <= 20)
+                        {
+                            bf[i] = Global.CalPara.Bf4;
+                        }
+                        else if (icethickness <= 25)
+                        {
+                            bf[i] = Global.CalPara.Bf5;
+                        }
+                        else if (icethickness <= 30)
+                        {
+                            bf[i] = Global.CalPara.Bf6;
+                        }
+                        else if (icethickness <= 40)
+                        {
+                            bf[i] = Global.CalPara.Bf7;
+                        }
+                        else if (icethickness <= 50)
+                        {
+                            bf[i] = Global.CalPara.Bf8;
+                        }
+                        else if (icethickness > 0)
+                        {
+                            bf[i] = Global.CalPara.Bf9;
+                        }
+                        else
+                        {
+                            bf[i] = 1.0;
+                        }
+
+                        // 风压不均匀系数
+                        double windspeed = Convert.ToDouble(weatherdata[i, 2]);
+                        switch (windspeed)
+                        {
+                            case var _ when windspeed >= 31.5:
+                                a[i] = 0.7;
+                                break;
+                            case var _ when windspeed >= 27:
+                                a[i] = 0.75;
+                                break;
+                            case var _ when windspeed >= 20:
+                                a[i] = 0.85;
+                                break;
+                            default:
+                                a[i] = 1;
+                                break;
+                        }
+                    }
+
+                    for (int i = 0; i < wnum; i++)
+                    {
+                        // 导线自荷载
+                        dx[i, 0] = Convert.ToDouble(wire_weight.Text) * Convert.ToDouble(Global.CalPara.TxG);
+
+                        // 导线冰荷载
+                        dx[i, 1] = Convert.ToDouble(Global.CalPara.TxG) * Convert.ToDouble(Global.CalPara.TxIcedensity) * Math.PI * Convert.ToDouble(weatherdata[i, 3]) * (Convert.ToDouble(weatherdata[i, 3]) + Convert.ToDouble(wire_diameter.Text)) / 1000;
+
+                        // 导线风荷载计算
+                        if (Convert.ToDouble(weatherdata[i, 3]) == 0) // 无冰工况
+                        {
+                            dx[i, 2] = fgrh1 * Math.Pow(Hjz[i] / 10, 2 * fgrh2) * Math.Pow(Convert.ToDouble(weatherdata[i, 2]), 2) * Convert.ToDouble(wire_diameter.Text) * Usc * a[i] * bf[i] / 1600;
+                        }
+                        else // 有冰工况
+                        {
+                            dx[i, 2] = fgrh1 * Math.Pow(Hjz[i] / 10, 2 * fgrh2) * Math.Pow(Convert.ToDouble(weatherdata[i, 2]), 2) * (Convert.ToDouble(wire_diameter.Text) + 2 * Convert.ToDouble(weatherdata[i, 3])) * a[i] * bf[i] * 1.2 / 1600;
+                        }
+                        // 存储导线荷载
+                        hz[i] = Math.Sqrt(Math.Pow(dx[i, 0] + dx[i, 1], 2) + Math.Pow(dx[i, 2], 2));
+                    }
+                    xlWorkSheet.Range["A14:G14"].Value = new object[] { "气象条件：", "工况", "温度(℃)", "风速(m/s)", "覆冰(mm)", "风压系数α", "覆冰增大系数B" };
+                    xlWorkSheet.Range["B15"].Resize[wnum, 4].Value = weatherdata;
+                    double[,] ARR = new double[wnum, 2];//创建一个二维数组将a、bf这两个一维数组放进去
+                    for (int i = 0; i < wnum; i++)
+                    {
+                        ARR[i, 0] = a[i];
+                        ARR[i, 1] = bf[i];
+                    }
+                    xlWorkSheet.Range["F15"].Resize[wnum, 2].Value = ARR;
+                }
+                xlWorkSheet.Range["b14"].Offset[krow+1, 0].Value = $"注：地面粗糙度为{Global.CalPara.Grh}，最大风时，导线对地高度取{Hjz0.Value}米";
+                krow = 16 + wnum;
+
+
+                //xlApp.Visible = true;
+
+                //3 导线荷载
+                xlWorkSheet.Range["a1:f1"].Offset[krow, 0].Value = new object[] { "导线荷载：", "名称", "", "符号 ( ｂ, Ｖ )", "", "数 值(Ｎ/ｍ)" };
+                int k = krow; // 记录单位荷载开始行
+                krow++;
+                object[,] arr = new object[wnum, 1];//创建一个二维数组将Bc、aL这两个一维数组，包括覆冰的0.9放进去
+                arr = (object[,])IndexArray(dx, 0, 3);
+
+                double pg0 = 0, pg = 0;
+                int npg = 0, pnum = 0, pnum0 = 0;
+
+                // 设置自荷载行
+                xlWorkSheet.Range["b1:f1"].Offset[krow, 0].Value = new object[] { "自荷载", "", "Ｐ1  ( 0 , 0 )", "", hz[0] };
+                krow++;
+                arr = (object[,])IndexArray(dx, 0, 2);
+                // 计算非零荷载数量
+                pnum = 0;
+                for (int i = 0; i < wnum; i++)
+                {
+                    if (Convert.ToDouble(arr[i, 0]) > 0)
+                    {
+                        pnum++;
+                    }
+                }
+                // 处理冰荷载
+                for (int i = pnum; i >= 1; i--)
+                {
+                    npg = LargeArrayID(arr, i);
+                    pg = Convert.ToDouble(arr[npg, 0]);
+
+                    xlWorkSheet.Range["b1:f1"].Offset[krow, 0].Value = new object[] { "冰荷载", "", "Ｐ2 ( " + weatherdata[npg, 3] + " , 0 )", "", pg };
+                    xlWorkSheet.Range["b1:f1"].Offset[krow + pnum, 0].Value = new object[] { "自荷载加冰荷载", "", "Ｐ3 ( " + weatherdata[npg, 3] + " , 0 )", "", pg + hz[0] };
+                    krow++;
+                }
+                krow += pnum;
+                // 重新初始化数组和变量
+                arr = (object[,])IndexArray(dx, 0, 3);
+                pnum = 0; pg0 = 0; pnum0 = 0;
+
+                // 再次计算非零荷载数量
+                for (int i = 0; i < wnum; i++)
+                {
+                    if (Convert.ToDouble(arr[i, 0]) > 0)
+                    {
+                        pnum++;
+                    }
+                }
+                // 处理无冰时的风荷载
+                for (int i = pnum; i >= 1; i--)
+                {
+                    npg = LargeArrayID(arr, i);
+                    pg = Convert.ToDouble(arr[npg, 0]);
+
+                    if (pg > pg0)
+                    {
+                        if (Convert.ToDouble(weatherdata[npg, 3]) == 0)
+                        {
+                            xlWorkSheet.Range["b1:f1"].Offset[krow, 0].Value = new object[] { "无冰时的风荷载", "", "Ｐ4 ( " + weatherdata[npg, 3] + " , " + weatherdata[npg, 2] + " )", "", pg };
+                            xlWorkSheet.Range["b1:f1"].Offset[krow + pnum - pnum0, 0].Value = new object[] { "无冰时的综合荷载", "", "Ｐ6 ( " + weatherdata[npg, 3] + " , " + weatherdata[npg, 2] + " )", "", hz[npg] };
+                            krow++;
+                        }
+                    }
+                    else
+                    {
+                        ((Excel.Range)xlWorkSheet.Rows[krow + 1]).Delete();
+                        pnum0++;
+                    }
+                    pg0 = pg;
+                }
+                // 处理覆冰时的风荷载
+                for (int i = pnum; i >= 1; i--)
+                {
+                    npg = LargeArrayID(arr, i);
+                    pg = Convert.ToDouble(arr[npg, 0]);
+
+                    if (Convert.ToDouble(weatherdata[npg, 3]) > 0)
+                    {
+                        xlWorkSheet.Range["b1:f1"].Offset[krow, 0].Value = new object[] { "覆冰时的风荷载", "", "Ｐ5 ( " + weatherdata[npg, 3] + " , " + weatherdata[npg, 2] + " )", "", pg };
+                        xlWorkSheet.Range["b1:f1"].Offset[krow + pnum - pnum0, 0].Value = new object[] { "覆冰时的综合荷载", "", "Ｐ7 ( " + weatherdata[npg, 3] + " , " + weatherdata[npg, 2] + " )", "", hz[npg] };
+                        krow++;
+                    }
+                }
+                krow += pnum - pnum0 + 1;
+                // 设置数字格式
+                xlWorkSheet.Range["f1"].Offset[k, 0].Resize[krow - k, 1].NumberFormatLocal = "0.0000";
+
+
+                // 4 设置临界档距
+                xlWorkSheet.Range["a1:e1"].Offset[krow, 0].Value = new object[] { "临界档距：", "初始（m）", "", "终值（m）", "控制情况" };
+                krow++;
+
+
+                double[] F = new double[4];
+                double Fmax1, Fmax2, lr = 0, lmax, lmin, nn, azhi, bzhi, OC1, OC2, OC3, OC4, oc;
+                int mm=0, mm1, mm2, mm3, k1, k2;
+                int[] kzm = new int[4];
+                string kzgkname;//控制工况名称
+
+                double lr1 = 0, lr2 = 0, lr3=0;                               
+
+                // 计算F数组的值
+                F[0] = Math.Pow(lr, 2) * Math.Pow(hz[0], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(Tmax, 2) - Tmax / Convert.ToDouble(dxjm.Text) - Convert.ToDouble(elas.Text) * Convert.ToDouble(alpha.Text) * Convert.ToDouble(weatherdata[0, 1]);
+                F[1] = Math.Pow(lr, 2) * Math.Pow(hz[1], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(Tpj, 2) - Tpj / Convert.ToDouble(dxjm.Text) - Convert.ToDouble(elas.Text) * Convert.ToDouble(alpha.Text) * Convert.ToDouble(weatherdata[1, 1]);
+                F[2] = Math.Pow(lr, 2) * Math.Pow(hz[2], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(Tmax, 2) - Tmax / Convert.ToDouble(dxjm.Text) - Convert.ToDouble(elas.Text) * Convert.ToDouble(alpha.Text) * Convert.ToDouble(weatherdata[2, 1]);
+                F[3] = Math.Pow(lr, 2) * Math.Pow(hz[3], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(Tmax, 2) - Tmax / Convert.ToDouble(dxjm.Text) - Convert.ToDouble(elas.Text) * Convert.ToDouble(alpha.Text) * Convert.ToDouble(weatherdata[3, 1]);
+
+                mm1 = LargeArrayID(F, 1);
+                Fmax1 = F[mm1];
+                Fmax2 = F[LargeArrayID(F, 2)];
+
+                nn = Fmax1 - Fmax2;
+                mm2 = mm1;
+                mm3 = mm1;
+                kzm[0] = mm1;
+                string[] condname= new string[wnum];
+                for (int i = 0; i < wnum; i++)
+                {
+                    condname[i] = Convert.ToString(weatherdata[i,0]);
+                }
+                kzgkname = condname[mm1];
+
+                k = 1;
+                k1 = 0;
+                k2 = 1;
+                lmax = Convert.ToDouble(ds2.Value); // 最大计算档距
+
+                while (lr < lmax)//求临界档距
+                {
+                    if (lr1 == 0)
+                    {
+                        while (nn > 0.001)
+                        {
+                            if (mm1 == mm2)
+                            {
+                                lr += 1.0 / k;
+                            }
+                            else
+                            {
+                                lr -= 1.0 / k;
+                                k *= 10;
+                                lr += 1.0 / k;
+                            }
+
+                            F[0] = Math.Pow(lr, 2) * Math.Pow(hz[0], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(Tmax, 2) - Tmax / Convert.ToDouble(dxjm.Text) - Convert.ToDouble(elas.Text) * Convert.ToDouble(alpha.Text) * Convert.ToDouble(weatherdata[0, 1]);
+                            F[1] = Math.Pow(lr, 2) * Math.Pow(hz[1], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(Tpj, 2) - Tpj / Convert.ToDouble(dxjm.Text) - Convert.ToDouble(elas.Text) * Convert.ToDouble(alpha.Text) * Convert.ToDouble(weatherdata[1, 1]);
+                            F[2] = Math.Pow(lr, 2) * Math.Pow(hz[2], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(Tmax, 2) - Tmax / Convert.ToDouble(dxjm.Text) - Convert.ToDouble(elas.Text) * Convert.ToDouble(alpha.Text) * Convert.ToDouble(weatherdata[2, 1]);
+                            F[3] = Math.Pow(lr, 2) * Math.Pow(hz[3], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(Tmax, 2) - Tmax / Convert.ToDouble(dxjm.Text) - Convert.ToDouble(elas.Text) * Convert.ToDouble(alpha.Text) * Convert.ToDouble(weatherdata[3, 1]);
+
+                            mm2 = LargeArrayID(F, 1);
+                            Fmax1 = F[mm2];
+                            Fmax2 = F[LargeArrayID(F, 2)];
+
+                            nn = Fmax1 - Fmax2;
+
+                            if (mm2 != mm1 && mm2 != mm3)
+                            {
+                                mm3 = mm2;
+                                k1++;
+                                k2 = k;
+                            }
+
+                            if (lr >= lmax)
+                            {
+                                break;
+                            }
+                        }
+
+                        lr1 = lr;
+                        xlWorkSheet.Range["B1:E1"].Offset[krow, 0].Value = new object[] { "Ｌr 趋于零", "→", lr1, "由" + kzgkname + "条件控制" }; // 输出第一控制工况
+                        krow++;
+                        if (k1 == 1)
+                        {
+                            lr = Math.Floor(lr) + 1;  // VB的\运算符相当于C#的Math.Floor
+                            mm1 = mm3;
+                            mm2 = mm3;
+                            k = 1;
+                            k1 = 0;
+                        }
+                        else
+                        {
+                            k = k2;
+                            k1 = 0;
+                        }
+
+                        if (lr < lmax)
+                        {
+                            kzgkname = condname[mm3]; // 取第二控制工况名
+                            kzm[1] = mm3; // 存储控制工况序号
+                        }
+
+                    }
+                    else
+                    {
+                        if (lr2 == 0)
+                        {
+                            do
+                            {
+                                if (mm1 == mm2)
+                                {
+                                    lr += 1.0 / k;
+                                }
+                                else
+                                {
+                                    lr -= 1.0 / k;
+                                    k *= 10;
+                                    lr += 1.0 / k;
+                                }
+
+                                F[0] = Math.Pow(lr, 2) * Math.Pow(hz[0], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(Tmax, 2) - Tmax / Convert.ToDouble(dxjm.Text) - Convert.ToDouble(elas.Text) * Convert.ToDouble(alpha.Text) * Convert.ToDouble(weatherdata[0, 1]);
+                                F[1] = Math.Pow(lr, 2) * Math.Pow(hz[1], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(Tpj, 2) - Tpj / Convert.ToDouble(dxjm.Text) - Convert.ToDouble(elas.Text) * Convert.ToDouble(alpha.Text) * Convert.ToDouble(weatherdata[1, 1]);
+                                F[2] = Math.Pow(lr, 2) * Math.Pow(hz[2], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(Tmax, 2) - Tmax / Convert.ToDouble(dxjm.Text) - Convert.ToDouble(elas.Text) * Convert.ToDouble(alpha.Text) * Convert.ToDouble(weatherdata[2, 1]);
+                                F[3] = Math.Pow(lr, 2) * Math.Pow(hz[3], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(Tmax, 2) - Tmax / Convert.ToDouble(dxjm.Text) - Convert.ToDouble(elas.Text) * Convert.ToDouble(alpha.Text) * Convert.ToDouble(weatherdata[3, 1]);
+
+                                mm2 = LargeArrayID(F, 1);
+                                Fmax1 = F[mm2];
+                                Fmax2 = F[LargeArrayID(F, 2)];
+
+                                nn = Fmax1 - Fmax2;
+
+                                if (mm2 != mm1 && mm2 != mm3)
+                                {
+                                    mm3 = mm2;
+                                    k1++;
+                                    k2 = k;
+                                }
+
+                                if (lr >= lmax)
+                                {
+                                    break;
+                                }
+                            } while (nn > 0.001);
+
+                            lr2 = lr;
+                            if (lr2 != 0)
+                            {
+                                // Excel操作部分
+                                xlWorkSheet.Range["B1:E1"].Offset[krow, 0].Value = new object[] { lr1, "→", lr2, "由" + kzgkname + "条件控制" }; // 输出第二控制工况
+                                krow++;
+                            }
+
+                            if (k1 == 1)
+                            {
+                                lr = Math.Floor(lr) + 1;
+                                mm1 = mm3;
+                                mm2 = mm3;
+                                k = 1;
+                                k1 = 0;
+                            }
+                            else
+                            {
+                                k = k2;
+                                k1 = 0;
+                            }
+
+                            if (lr < lmax)
+                            {
+                                kzgkname = condname[mm3]; // 取第三控制工况名
+                                kzm[2] = mm3; // 存储控制工况序号
+                            }
+                            mm1 = mm2;
+                        }
+                        else
+                        {
+                            if (lr3 == 0)
+                            {
+                                do
+                                {
+                                    if (mm1 == mm2)
+                                    {
+                                        lr += 1.0 / k;
+                                    }
+                                    else
+                                    {
+                                        lr -= 1.0 / k;
+                                        k *= 10;
+                                        lr += 1.0 / k;
+                                    }
+                                    F[0] = Math.Pow(lr, 2) * Math.Pow(hz[0], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(Tmax, 2) - Tmax / Convert.ToDouble(dxjm.Text) - Convert.ToDouble(elas.Text) * Convert.ToDouble(alpha.Text) * Convert.ToDouble(weatherdata[0, 1]);
+                                    F[1] = Math.Pow(lr, 2) * Math.Pow(hz[1], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(Tpj, 2) - Tpj / Convert.ToDouble(dxjm.Text) - Convert.ToDouble(elas.Text) * Convert.ToDouble(alpha.Text) * Convert.ToDouble(weatherdata[1, 1]);
+                                    F[2] = Math.Pow(lr, 2) * Math.Pow(hz[2], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(Tmax, 2) - Tmax / Convert.ToDouble(dxjm.Text) - Convert.ToDouble(elas.Text) * Convert.ToDouble(alpha.Text) * Convert.ToDouble(weatherdata[2, 1]);
+                                    F[3] = Math.Pow(lr, 2) * Math.Pow(hz[3], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(Tmax, 2) - Tmax / Convert.ToDouble(dxjm.Text) - Convert.ToDouble(elas.Text) * Convert.ToDouble(alpha.Text) * Convert.ToDouble(weatherdata[3, 1]);
+
+                                    mm2 = LargeArrayID(F, 1);
+                                    Fmax1 = F[mm2];
+                                    Fmax2 = F[LargeArrayID(F, 2)];
+
+                                    nn = Fmax1 - Fmax2;
+
+                                    if (mm2 != mm1 && mm2 != mm3)
+                                    {
+                                        mm3 = mm2;
+                                        k1++;
+                                        k2 = k;
+                                    }
+
+                                    if (lr >= lmax)
+                                    {
+                                        break;
+                                    }
+                                } while (nn > 0.001);
+
+                                lr3 = lr;
+                                if (lr3 != 0)
+                                {
+                                    // Excel操作部分
+                                    xlWorkSheet.Range["B1:E1"].Offset[krow, 0].Value = new object[] { lr2, "→", lr3, "由" + kzgkname + "条件控制" }; // 输出第三控制工况
+                                    krow++;
+                                }
+
+                                if (lr < lmax)
+                                {
+                                    kzgkname = condname[mm3]; // 取第四控制工况名
+                                    kzm[3] = mm3; // 存储控制工况序号
+
+                                    // Excel操作部分
+                                    xlWorkSheet.Range["B1:E1"].Offset[krow, 0].Value = new object[] { lr3, "→", lr, "由" + kzgkname + "条件控制" }; // 输出第四控制工况
+                                    krow++;
+                                }
+                            }
+                            else
+                            {
+                                lr = lmax;
+                            }
+                        }
+                    }
+                }
+                int dnum = (int)((ds2.Value - ds1.Value) / ds0.Value) + 5;
+                lr = Convert.ToDouble(ds1.Value);
+                double[,] arrlr = new double[dnum, 2]; // 存储计算用档距
+                int lrnum = 0;
+                double lrm = 0;
+                // 档距计算循环
+                while (lr <= lmax)
+                {
+                    lrnum++;
+                    arrlr[lrnum - 1, 0] = lr;
+
+                    if (lr < lr1 && (lr + Convert.ToDouble(ds0.Value) > lr1))
+                    {
+                        lrm = lr;
+                        lr = lr1;
+                        goto line1;
+                    }
+
+                    if (lr < lr2 && (lr + Convert.ToDouble(ds0.Value) > lr2))
+                    {
+                        if (lrm + Convert.ToDouble(ds0.Value) < lr2)
+                        {
+                            lr = lrm + Convert.ToDouble(ds0.Value);
+                            lrm += Convert.ToDouble(ds0.Value);
+                        }
+                        else
+                        {
+                            lr = lr2;
+                        }
+                        goto line1;
+                    }
+
+                    if (lr < lr3 && (lr + Convert.ToDouble(ds0.Value) > lr3))
+                    {
+                        if (lrm + Convert.ToDouble(ds0.Value) < lr3)
+                        {
+                            lr = lrm + Convert.ToDouble(ds0.Value);
+                            lrm += Convert.ToDouble(ds0.Value);
+                        }
+                        else
+                        {
+                            lr = lr3;
+                        }
+                        goto line1;
+                    }
+
+                    if (lr < lmax)
+                    {
+                        if (lr == lr1 || lr == lr2 || lr == lr3)
+                        {
+                            lr = lrm + Convert.ToDouble(ds0.Value);
+                        }
+                        else
+                        {
+                            lr += Convert.ToDouble(ds0.Value);
+                            lrm = lr;
+                        }
+                    }
+                    else
+                    {
+                        break;
+                    }
+
+                line1:
+                    k1++;
+                }
+
+                // 计算架线弧垂的对应温度数量
+                int Njx = (int)((T02.Value - T01.Value) / T03.Value) + 1;
+                if ((T02.Value - T01.Value) % T03.Value != 0)
+                {
+                    Njx++;
+                }
+
+                // 定义存储数组
+                double[,] arroc = new double[lrnum, wnum]; // 张力
+                double[,] arrfx = new double[lrnum, wnum]; // 最大弧垂
+                double[,] arrf100 = new double[lrnum, Njx]; // 百米弧垂
+                double[,] arrfb = new double[lrnum, 2]; // 其他数据
+
+                // 计算各档距下的张力和弧垂
+                for (int i = 0; i < lrnum; i++)
+                {
+                    lr = arrlr[i, 0];
+
+                    // 确定控制工况
+                    if (lr >= 0 && lr <= lr1) mm = kzm[0];
+                    else if (lr > lr1 && lr <= lr2) mm = kzm[1];
+                    else if (lr > lr2 && lr <= lr3) mm = kzm[2];
+                    else mm = kzm[3];
+
+             
+                    if (mm == 2)
+                    {
+                        oc = Tpj / Convert.ToDouble(dxjm.Text);
+                        OC3 = Tpj / Convert.ToDouble(dxjm.Text);
+                    }
+                    else
+                    {
+                        oc = Tmax / Convert.ToDouble(dxjm.Text);
+                        OC3 = Tmax / Convert.ToDouble(dxjm.Text);
+                    }
+
+                    // 计算各工况下的张力和弧垂
+                    for (int ki = 0; ki < wnum; ki++)
+                    {
+                        OC1 = Tmax / Convert.ToDouble(dxjm.Text);
+                        OC2 = Tmax / Convert.ToDouble(dxjm.Text);
+
+                        if (ki != mm)
+                        {
+                            do
+                            {
+                                OC1 = OC2;
+                                azhi = Math.Pow(lr, 2) * Math.Pow(hz[mm], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(oc, 2) / Math.Pow(Convert.ToDouble(dxjm.Text), 2) - oc + Convert.ToDouble(elas.Text) * Convert.ToDouble(alpha.Text) * (Convert.ToDouble(weatherdata[ki, 1]) - Convert.ToDouble(weatherdata[mm, 1]));
+                                bzhi = Math.Pow(lr, 2) * Math.Pow(hz[ki], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(Convert.ToDouble(dxjm.Text), 2);
+                                OC2 = OC1 - (Math.Pow(OC1, 3) + azhi * Math.Pow(OC1, 2) - bzhi) / (3 * Math.Pow(OC1, 2) + 2 * azhi * OC1);
+                            } while (Math.Abs(OC1 - OC2) > 0.01);
+
+                            arroc[i, ki] = Math.Round(OC2 * Convert.ToDouble(dxjm.Text), 0);
+                            arrfx[i, ki] = Math.Round(OC2 * Convert.ToDouble(dxjm.Text) / hz[ki] * ((Math.Exp(hz[ki] * lr / 2 / OC2 / Convert.ToDouble(dxjm.Text)) + Math.Exp(-hz[ki] * lr / 2 / OC2 / Convert.ToDouble(dxjm.Text))) / 2 - 1), 2);
+                        }
+                        else
+                        {
+                            arroc[i, ki] = Math.Round(OC3 * Convert.ToDouble(dxjm.Text), 0);
+                            arrfx[i, ki] = Math.Round(OC3 * Convert.ToDouble(dxjm.Text) / hz[ki] * ((Math.Exp(hz[ki] * lr / 2 / OC3 / Convert.ToDouble(dxjm.Text)) + Math.Exp(-hz[ki] * lr / 2 / OC3 / Convert.ToDouble(dxjm.Text))) / 2 - 1), 2);
+                        }
+                    }
+
+                    // 计算架线百米弧垂
+                    if (Definejx.Checked== true)
+                    {
+                        int j = 0;
+                        double tx = Convert.ToDouble(T01.Value);
+                        while (tx <= Convert.ToDouble(T02.Value))
+                        {
+                            OC1 = Tmax / Convert.ToDouble(dxjm.Text);
+                            OC2 = Tmax / Convert.ToDouble(dxjm.Text);
+                            do
+                            {
+                                OC1 = OC2;
+                                azhi = Math.Pow(lr, 2) * Math.Pow(hz[mm], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(oc, 2) / Math.Pow(Convert.ToDouble(dxjm.Text), 2) - oc + Convert.ToDouble(elas.Text) * Convert.ToDouble(alpha.Text) * (tx - Convert.ToDouble(coolvalue.Text) - Convert.ToDouble(weatherdata[mm, 1]));
+                                bzhi = Math.Pow(lr, 2) * Math.Pow(hz[0], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(Convert.ToDouble(dxjm.Text), 2);
+                                OC2 = OC1 - (Math.Pow(OC1, 3) + azhi * Math.Pow(OC1, 2) - bzhi) / (3 * Math.Pow(OC1, 2) + 2 * azhi * OC1);
+                            } while (Math.Abs(OC1 - OC2) > 0.0001);
+
+                            arrf100[i, j] = Math.Round(OC2 * Convert.ToDouble(dxjm.Text) / hz[0] * ((Math.Exp(hz[0] * lr / 2 / OC2 / Convert.ToDouble(dxjm.Text)) + Math.Exp(-hz[0] * lr / 2 / OC2 / Convert.ToDouble(dxjm.Text))) / 2 - 1) * 10000 / Math.Pow(lr, 2), 4);
+                            j++;
+                            if (tx < Convert.ToDouble(T02.Value) && tx + Convert.ToDouble(T03.Value) > Convert.ToDouble(T02.Value))
+                            {
+                                tx = Convert.ToDouble(T02.Value);
+                            }
+                            else
+                            {
+                                tx += Convert.ToDouble(T03.Value);
+                            }
+                        }
+                    }
+                }
+
+
+                // 输出张力计算结果
+                krow++;
+                xlWorkSheet.Range["A1"].Offset[krow, 0].Value = wirename.Text + "各气象工况下张力计算结果(N)" ;
+                krow++;
+                xlWorkSheet.Range["A1"].Offset[krow, 0].Value =  "代表档距(m)" ;
+                xlWorkSheet.Range["B1"].Resize[1, wnum].Offset[krow, 0].Value = condname;
+                xlWorkSheet.Range["A1"].Resize[lrnum, 1].Offset[krow + 1, 0].Value = arrlr;
+                xlWorkSheet.Range["B1"].Resize[lrnum, wnum].Offset[krow + 1, 0].Value = arroc;
+                krow += 2 + lrnum;
+
+                // 输出最大弧垂计算结果
+                xlWorkSheet.Range["A1"].Offset[krow, 0].Value = wirename.Text + "各气象工况下最大弧垂计算结果(m)" ;
+                krow++;
+                xlWorkSheet.Range["A1"].Offset[krow, 0].Value =  "代表档距(m)" ;
+                xlWorkSheet.Range["B1"].Resize[1, wnum].Offset[krow, 0].Value = condname;
+                xlWorkSheet.Range["A1"].Resize[lrnum, 1].Offset[krow + 1, 0].Value = arrlr;
+                xlWorkSheet.Range["B1"].Resize[lrnum, wnum].Offset[krow + 1, 0].Value = arrfx;
+                krow += 3 + lrnum;
+
+                // 架线百米弧垂计算
+                if (Definejx.Checked == true)
+                {
+                    xlWorkSheet.Cells[krow, 1].Resize[2, 2].Value = new string[3, 1] { { wirename.Text + "架线百米弧垂计算结果f100(m)" }, { "考虑初伸长影响所降气温值" + "-" + coolvalue.Text + " ℃" },{ "代表档距(m)" } };
+                    int j = 0;
+                    double tx = Convert.ToDouble(T01.Value);
+                    while (tx <= Convert.ToDouble(T02.Value))
+                    {
+                        xlWorkSheet.Cells[krow + 2, 2 + j] = tx + " ℃";
+                        j++;
+
+                        if (tx < Convert.ToDouble(T02.Value) && tx + Convert.ToDouble(T03.Value) > Convert.ToDouble(T02.Value))
+                        {
+                            tx = Convert.ToDouble(T02.Value);
+                        }
+                        else
+                        {
+                            tx += Convert.ToDouble(T03.Value);
+                        }
+                    }
+                    xlWorkSheet.Range["A1"].Resize[lrnum,1].Offset[krow + 2, 0].Value = arrlr;
+                    xlWorkSheet.Range["b1"].Resize[lrnum, Njx].Offset[krow + 2, 0].Value = arrf100;
+                    krow += lrnum + 4;
+                }
+
+                // 验算覆冰厚度
+                if (Definefb.Checked == true)
+                {
+                    for (int i = 0; i < lrnum; i++)
+                    {
+                        double lrf = arrlr[i,0];
+                        if (lrf >= 0 && lrf <= lr1) mm = kzm[0];
+                        else if (lrf > lr1 && lrf <= lr2) mm = kzm[1];
+                        else if (lrf > lr2 && lrf <= lr3) mm = kzm[2];
+                        else if (lrf > lr3 && lrf <= lmax) mm = kzm[3];
+                        if(mm == 2)
+                        {oc = Tpj / Convert.ToDouble(dxjm.Text);}
+                        else
+                        {oc = Tmax / Convert.ToDouble(dxjm.Text);}
+                        double OCkz = Convert.ToDouble(RTS.Text) * Convert.ToDouble(linef.Text) / Convert.ToDouble(dxjm.Text) * Convert.ToDouble(Fbpercent.Text) / 100;
+
+                        double fzhdmax = 300;
+                        double fzhdmin = 5;
+                        double fzhd = 20;
+                        azhi = Math.Pow(lrf, 2) * Math.Pow(hz[mm], 2) * Convert.ToDouble(elas.Text) / 24 / Math.Pow(oc, 2) / Math.Pow(Convert.ToDouble(dxjm.Text), 2) - oc + Convert.ToDouble(elas.Text) * Convert.ToDouble(alpha.Text) * (Convert.ToDouble(Fbtemp.Text) - Convert.ToDouble(weatherdata[mm, 1]));
+                        bzhi = Math.Pow(OCkz, 2) * (OCkz + azhi);
+                        double fzhz = 24 * bzhi / Math.Pow(lrf, 2) / Convert.ToDouble(elas.Text) * Math.Pow(Convert.ToDouble(dxjm.Text), 2);
+                        double fzhz1 = 0;
+                        double Wirebodyf = 0;
+                        if (Global.CalPara.CodeVersion == "DLT 5582-2020") // 新国标DLT 5582-2020
+                        {Wirebodyf = 1.1 * 0.9;}
+                        else // 旧国标GB50545-2010
+                        {Wirebodyf = 1.2;}
+                        do
+                        {
+                            double zhz = hz[0] + Global.CalPara.TxG * Global.CalPara.TxIcedensity * Math.PI * fzhd * (fzhd + Convert.ToDouble(wire_diameter.Text)) / 1000;
+                            double fhz = 0.625 * Math.Pow(Convert.ToDouble(Fbwind.Text), 2) * (2 * fzhd + Convert.ToDouble(wire_diameter.Text)) / 1000 * Wirebodyf; // 新国标：导线体型系数1.1*阵风系数0.9 或者 旧国标：1.2
+                            fzhz1 = Math.Pow(zhz, 2) + Math.Pow(fhz, 2);
+
+                            if (fzhz1 > fzhz)
+                            {
+                                fzhdmax = fzhd;
+                                fzhd = (fzhdmin + fzhd) / 2;
+                            }
+                            else
+                            {
+                                fzhdmin = fzhd;
+                                fzhd = (fzhdmax + fzhd) / 2;
+                            }
+                        } while (Math.Abs(fzhz - fzhz1) > 0.01);
+                 
+                        arrfb[i, 0] = Math.Round(fzhd * 100) / 100;
+                    }
+
+                    xlWorkSheet.Cells[krow, 1].Resize(2, 2).Value = new string[2, 2] {{ "覆冰过载验算", ""},{ "代表档距(m)", "过载冰厚(mm)"}};
+                    xlWorkSheet.Range["a1"].Resize[lrnum, 1].Offset[krow + 1, 0].Value = arrlr;
+                    xlWorkSheet.Range["b1"].Resize[lrnum, 1].Offset[krow + 1, 0].Value = arrfb;
+                    krow = krow + lrnum + 3;
+                }
+
+                //风偏角计算荷载输出
+                if (WindSide_checkBox.Checked == true)
+                {
+                    int[] weatherID = new int[] { 3, 3, 3, 8, 9 }; // 大风上中下、外过有风、内过电压
+                    int IDnum = weatherID.Length;
+                    object[] fHjz = new object[] { Hjz[0], Hjz[1], Hjz[2], "10", "10" };
+
+                    // 定义计算数组
+                    double[,] fdx = new double[IDnum, 3]; // 导线风偏荷载自荷载
+                    double[] hzf = new double[IDnum];     // 自荷载
+                    double[] fa = new double[IDnum];      // 大风不均匀系数
+                    double[] farroc = new double[IDnum];  // 风偏角计算张力
+
+                    xlWorkSheet.Cells[krow, 1].Resize(5, 5).Value = new object[5, 5]
+                    { { wirename.Text + " 风偏设计用荷载、张力", "", "", "", "" },
+                    { "气象条件：", "工况", "温度(℃)", "风速(m/s)", "覆冰(mm)" },
+                    { "","上相大风", weatherdata[2, 1], weatherdata[2, 2], weatherdata[2, 3] },
+                    { "", "中相大风", weatherdata[2, 1], weatherdata[2, 2], weatherdata[2, 3] },
+                    { "", "下相大风", weatherdata[2, 1], weatherdata[2, 2], weatherdata[2, 3] } };
+                    xlWorkSheet.Range["b1:E1"].Offset[krow + 4, 0].Value = IndexArray(weatherdata, 8, 0);
+                    xlWorkSheet.Range["b1:E1"].Offset[krow + 5, 0].Value = IndexArray(weatherdata, 9, 0);
+
+                    if (Global.CalPara.CodeVersion == "DLT 5582-2020") // 新国标DLT 5582-2020
+
+                    {
+
+                    }
+
+                    else
+                    {
+
+                    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        krow = krow + lrnum + 4;
+
+                }
+
+                //导地线配合计算
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                xlApp.Visible = true;
+                OverHLDesign.releaseObject(xlWorkSheet);
+                OverHLDesign.releaseObject(xlWorkBook);
+
+                //// 退出Excel应用程序
+                //xlApp.Quit();
+
+                //// 释放Application对象
+                OverHLDesign.releaseObject(xlApp);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"导出出错：{ex.Message}");
+            }
+            finally
+            {
+                 //强制垃圾回收
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+        }
+
+
+
+
+
+        /// <summary>
+        /// 根据数组中的最大值，返回该最大值所在行的索引
+        /// </summary>
+        /// <param name="arrA"></param>
+        /// <param name="row_num"></param>
+        /// <param name="column_num"></param>
+        /// <returns></returns>
+        public static object IndexArray(object arrA, int row_num, int column_num)
+        {
+            if (arrA is Array arr)
+            {
+                int rank = arr.Rank;
+                if (rank != 2)
+                {
+                    throw new ArgumentException("操作方法的对象不是二维数组，引用失败！");
+                }
+
+                int m = arr.GetLength(0);  // 行数
+                int n = arr.GetLength(1);  // 列数
+                int row = (int)(row_num + arr.GetLowerBound(0) - 1);
+                int col = (int)(column_num + arr.GetLowerBound(1) - 1);
+
+                if (row_num == 0 && column_num == 0)
+                {
+                    return arr;
+                }
+                else if (row_num == 0 && column_num > 0)  // 取一整列
+                {
+                    object[,] aRes = new object[m, 1];
+                    for (int i = 0; i < m; i++)
+                    {
+                        aRes[i, 0] = arr.GetValue(i + arr.GetLowerBound(0), col);
+                    }
+                    return aRes;
+                }
+                else if (row_num > 0 && column_num == 0)  // 取一整行
+                {
+                    object[] aRes = new object[n];
+                    for (int i = 0; i < n; i++)
+                    {
+                        aRes[i] = arr.GetValue(row, i + arr.GetLowerBound(1));
+                    }
+                    return aRes;
+                }
+                else if (row_num > 0 && column_num > 0)
+                {
+                    return arr.GetValue(row, col);
+                }
+                else
+                {
+                    throw new ArgumentException("数组输出参数错误，引用失败！");
+                }
+            }
+            else
+            {
+                throw new ArgumentException("操作方法的对象不是数组，引用失败！");
+            }
+        }
+        public static int LargeArrayID(object arrA, long km)
+        {
+            if (!(arrA is Array arr))
+                throw new ArgumentException("输入参数不是数组");
+
+            int m = arr.GetLength(0); // 行数
+            int[] ID = new int[m];
+
+            for (int i = 0; i < m; i++)
+                ID[i] = i;
+
+            try
+            {
+                // 尝试处理二维数组
+                int n = arr.GetLength(1); // 列数
+                for (int i = 0; i < m - 1; i++)
+                {
+                    for (int j = i; j < m; j++)
+                    {
+                        double val1 = Convert.ToDouble(arr.GetValue(ID[i], 0));
+                        double val2 = Convert.ToDouble(arr.GetValue(ID[j], 0));
+
+                        if (val1 < val2)
+                        {
+                            int temp = ID[i];
+                            ID[i] = ID[j];
+                            ID[j] = temp;
+                        }
+                    }
+                }
+            }
+            catch (IndexOutOfRangeException)
+            {
+                // 处理一维数组
+                for (int i = 0; i < m - 1; i++)
+                {
+                    for (int j = i; j < m; j++)
+                    {
+                        double val1 = Convert.ToDouble(arr.GetValue(ID[i]));
+                        double val2 = Convert.ToDouble(arr.GetValue(ID[j]));
+
+                        if (val1 < val2)
+                        {
+                            int temp = ID[i];
+                            ID[i] = ID[j];
+                            ID[j] = temp;
+                        }
+                    }
+                }
+            }
+
+            return ID[km - 1]; // C#数组从0开始，VB从1开始
+        }
+
+
+        private void Jinyong()//禁用这些控件
+        {
+            wirename.SelectedIndexChanged -= wirename_SelectedIndexChanged;
+            Bwirename.SelectedIndexChanged -= Bwirename_SelectedIndexChanged;
+            Weathername.SelectedIndexChanged -= Weathername_SelectedIndexChanged;
+            Grh0.SelectedIndexChanged -= Grh0_SelectedIndexChanged;
+            Hjzb.ValueChanged -= Hjzb_ValueChanged;
+        }
+
+        private void Qiyong()//启用这些控件
+        {
+            wirename.SelectedIndexChanged += wirename_SelectedIndexChanged;
+            Bwirename.SelectedIndexChanged += Bwirename_SelectedIndexChanged;
+            Weathername.SelectedIndexChanged += Weathername_SelectedIndexChanged;
+            Grh0.SelectedIndexChanged += Grh0_SelectedIndexChanged;
+            Hjzb.ValueChanged += Hjzb_ValueChanged;
+        }
+
+        private void NewDATA1()//dataGridView1的数据根据其他控件的变化而变化
+        {
+            dataGridView1.ColumnCount = 4; // 设置dataGridView1列数
+            dataGridView1.RowCount = 18; // 设置dataGridView1行数
+            Conductor Wirename = Global.dbSystem.GetDataTable("SELECT * FROM wire WHERE name = '" + wirename.Text + "'", null).ToSingleModel<Conductor>();
+            WeatherCondition weatherS = WeatherCondition.GetWeatherCondition(Weathername.Text, Convert.ToDouble(Wirename.coolvalue), Grh0.Text, Convert.ToDouble(Hjz0.Value));//调用WeatherCondition，这个方法写在模块的weatherCondition里
+
+            for (int i = 0; i < 18; i++)
+            {
+                for (int j = 0; j < 4; j++)
+                {
+                    dataGridView1.Rows[i].Cells[0].Value = weatherS.calweather[i].name;//工况名称
+                    dataGridView1.Rows[i].Cells[1].Value = weatherS.calweather[i].Temperature;//气温(℃)
+                    dataGridView1.Rows[i].Cells[2].Value = weatherS.calweather[i].WindSpeed;//风速(m/s)
+                    dataGridView1.Rows[i].Cells[3].Value = weatherS.calweather[i].IceValue;//覆冰(mm)
+                }
+                if (i <= 10)
+                { dataGridView1.Rows[i].ReadOnly = true; }
+                else
+                { dataGridView1.Rows[i].DefaultCellStyle.ForeColor = Color.Red; }
+            }           
+
+        }
+        private void NewDATA2()//dataGridView2的数据根据其他控件的变化而变化
+        {
+            //dataGridView2.ColumnCount = 5; // 设置dataGridView2列数
+            //dataGridView2.RowCount = 2; // 设置dataGridView2行数
+
+            for (int i = 1; i <= 3; i++)
+            {
+                dataGridView2.Rows[0].Cells[i].Value = dataGridView1.Rows[3].Cells[i].Value;
+                dataGridView2.Rows[1].Cells[i].Value = dataGridView1.Rows[2].Cells[i].Value;
+            }
+            dataGridView2.Rows[0].Cells[0].Value = "荷载覆冰";
+            dataGridView2.Rows[1].Cells[0].Value = "荷载大风";
+            dataGridView2.Rows[0].Cells[4].Value = Hjzb.Value.ToString();
+            dataGridView2.Rows[1].Cells[4].Value = Hjzb.Value.ToString();            
+        }
+    }
+}

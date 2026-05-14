@@ -1,0 +1,485 @@
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Drawing;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using MySql.Data.MySqlClient;
+using Excel = Microsoft.Office.Interop.Excel;
+using DevExpress.XtraEditors;
+using System.Data.OleDb;//连接本地access数据库需要使用这个命名空间
+using OHLD.Model.Structure;
+using OHLD.Common;
+
+namespace OHLD.UI
+{
+    public partial class MechanicsGeneral : Form
+    {
+        public MechanicsGeneral()
+        {
+            InitializeComponent();
+            Hjz0.ValueChanged += new EventHandler(Hjz0_ValueChanged);
+            Hjzb.ValueChanged += new EventHandler(Hjzb_ValueChanged);
+        }
+
+        private void MechanicsGeneral_Load(object sender, EventArgs e)
+        {
+            wirename.DropDownStyle = ComboBoxStyle.DropDownList;//让这个控件只读，避免操作人员乱写
+            Bwirename.DropDownStyle = ComboBoxStyle.DropDownList;//让这个控件只读，避免操作人员乱写
+            Weathername.DropDownStyle = ComboBoxStyle.DropDownList;//让这个控件只读，避免操作人员乱写
+            defines.DropDownStyle = ComboBoxStyle.DropDownList;//让这个控件只读，避免操作人员乱写
+            Grh0.DropDownStyle = ComboBoxStyle.DropDownList;//让这个控件只读，避免操作人员乱写
+            //Hjz0.ReadOnly = true;//让这个控件不能手动修改，只能通过上下键调整
+            //Hjzb.ReadOnly = true;//让这个控件不能手动修改，只能通过上下键调整
+
+            // 连接云端数据库wire表，将其中型号赋值给wirename的Combobox
+            string query = "SELECT DISTINCT name FROM wire";
+            using (MySqlConnection connection01 = new MySqlConnection(Global.SQLConnectionString))
+            {
+                MySqlCommand comm01 = new MySqlCommand(query, connection01);
+                try
+                {
+                    connection01.Open();
+                    using (MySqlDataReader dr1 = comm01.ExecuteReader())
+                    {
+                        while (dr1.Read())
+                        {
+                            // 输出查询结果
+                            wirename.Items.Add(dr1["name"]);
+                            Bwirename.Items.Add(dr1["name"]);
+                        }
+                    }
+                }
+                catch (MySqlException ex11)
+                {
+                    Console.WriteLine(ex11.Message);
+                }
+                finally
+                {
+                    comm01.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                }
+            }
+
+            // 连接云端数据库weather表，将其中“气象区名称”赋值给Weathername的Combobox
+            query = "SELECT DISTINCT WeatherName FROM weather";
+            using (MySqlConnection connection01 = new MySqlConnection(Global.SQLConnectionString))
+            {
+                MySqlCommand comm01 = new MySqlCommand(query, connection01);
+                try
+                {
+                    connection01.Open();
+                    using (MySqlDataReader dr1 = comm01.ExecuteReader())
+                    {
+                        while (dr1.Read())
+                        {
+                            // 输出查询结果
+                            Weathername.Items.Add(dr1["WeatherName"]);
+                        }
+                    }
+                }
+                catch (MySqlException ex11)
+                {
+                    Console.WriteLine(ex11.Message);
+                }
+                finally
+                {
+                    comm01.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                }
+            }
+
+            everydaytension.Minimum = 1;//设置安全裕度最大最小值
+            everydaytension.Maximum = 100;
+
+            Hjz0.Minimum = 5;//设置线对地平均高度最大最小值
+            Hjz0.Maximum = 500;
+            BHjz0.Minimum = 5;//设置地线对地平均高度最大最小值
+            BHjz0.Maximum = 500;
+
+            ds0.Minimum = 1;//设置代表档距步长最大最小值
+            ds0.Maximum = 50;
+
+            T03.Minimum = 1;//设置温度步长最大最小值
+            T03.Maximum = 10;
+
+            Fbpercent.Minimum = 1;//设置覆冰验算最大张力百分数最大最小值
+            Fbpercent.Maximum = 100;            
+
+            LineType.Items.Add("一般线路");
+            LineType.Items.Add("大跨越");
+
+            defines.Items.Add("1");
+            defines.Items.Add("2");
+            defines.Items.Add("3");
+            defines.Items.Add("4");
+
+            Grh0.Items.Add("A");
+            Grh0.Items.Add("B");
+            Grh0.Items.Add("C");
+            Grh0.Items.Add("D");
+
+            // 连接本地数据库form_wire表填，写入工程基本参数
+            query = "SELECT * FROM form_wire WHERE ID = 2";
+            using (OleDbConnection connection = new OleDbConnection(Global.LocalConnectionString)) // 给界面上的工程基本信息空格赋本地数据库内的数值
+            {
+                OleDbCommand comm01 = new OleDbCommand(query, connection);
+                try
+                {
+                    connection.Open();
+                    using (OleDbDataReader dr1 = comm01.ExecuteReader())
+                    {
+                        Jinyong();
+                        while (dr1.Read())
+                        {
+                            // 输出查询结果
+                            wirename.Text = dr1["导线型号"].ToString();
+                            Hjz0.Text = dr1["线对地平均高度"].ToString();
+                            fsafety.Text = dr1["线设计安全系数"].ToString();
+                            everydaytension.Text = dr1["线平均运行张力"].ToString();
+                            ds1.Text = dr1["最小代表档距"].ToString();
+                            ds2.Text = dr1["最大代表档距"].ToString();
+                            ds0.Text = dr1["计算步长"].ToString();
+                            Bwirename.Text = dr1["地线型号"].ToString();
+                            BHjz0.Text = dr1["地线对地平均高度"].ToString();
+                            ls.Text = dr1["导地线水平距离"].ToString();
+                            lh.Text = dr1["导地线垂直距离"].ToString();
+                            defines.Text = dr1["导地线配合公式"].ToString();
+                            LineType.Text = dr1["线路类型"].ToString();
+                            Hjzc.Text = dr1["下相导线对地平均高度"].ToString();
+                            Hjzb.Text = dr1["中相导线对地平均高度"].ToString();
+                            Hjza.Text = dr1["上相导线对地平均高度"].ToString();
+                            Grh0.Text = dr1["地面粗糙度"].ToString();
+                            Weathername.Text = dr1["气象区名称"].ToString();                            
+                            T01.Text = dr1["最低架线温度"].ToString();
+                            T02.Text = dr1["最高架线温度"].ToString();
+                            T03.Text = dr1["架线温度步长"].ToString();
+                            Fbpercent.Text = dr1["最大张力百分数"].ToString();
+                            Fbtemp.Text = dr1["覆冰验算温度"].ToString();
+                            Fbwind.Text = dr1["覆冰验算风速"].ToString();
+                        }
+                    }
+                }
+                catch (OleDbException ex)
+                {
+                    Console.WriteLine(ex.Message);
+                }
+                finally
+                {
+                    comm01.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                }
+            }
+
+            ds1.Minimum = 5;//设置最小代表档距最大最小值
+            ds1.Maximum = ds2.Value;
+            ds2.Minimum = ds1.Value;//设置最大代表档距最大最小值
+            ds2.Maximum = 2000;
+
+            Hjzc.Minimum = 5;//设置下相对地平均高度最大最小值
+            Hjzc.Maximum = 500;
+            Hjzb.Minimum = Hjzc.Value;//设置中相对地平均高度最大最小值
+            Hjzb.Maximum = 500;
+            Hjza.Minimum = Hjzc.Value;//设置上相对地平均高度最大最小值
+            Hjza.Maximum = 500;
+            dataGridView1.ColumnCount = 4; // 设置dataGridView1列数
+            dataGridView1.RowCount = 18; // 设置dataGridView1行数
+
+            T01.Minimum = -50;//设置起始温度最大最小值
+            T01.Maximum = 50;
+            T02.Minimum = T01.Value;//设置终止温度最大最小值
+            T02.Maximum = 50;
+
+            int[] widthdata = { 90, 85, 85, 85 };// 设置dataGridView1的列宽
+            for (int i = widthdata.Length - 1; i >= 0; i--)
+            {
+                dataGridView1.Columns[i].Width = widthdata[i];
+            }
+            foreach (DataGridViewColumn column in dataGridView1.Columns)
+            {
+                // 设置列头单元格的样式
+                DataGridViewCellStyle headerStyle = new DataGridViewCellStyle();
+                headerStyle.Alignment = DataGridViewContentAlignment.MiddleCenter; // 设置文字居中
+                column.HeaderCell.Style = headerStyle;
+            }
+            dataGridView1.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;//居中对齐
+            // 为每一列设置名称
+            dataGridView1.Columns[0].HeaderCell.Value = "工况";
+            dataGridView1.Columns[1].HeaderCell.Value = "气温(℃)";
+            dataGridView1.Columns[2].HeaderCell.Value = "风速(m/s)";
+            dataGridView1.Columns[3].HeaderCell.Value = "覆冰(mm)";
+
+            dataGridView2.ColumnCount = 5; // 设置dataGridView2列数
+            dataGridView2.RowCount = 2; // 设置dataGridView2行数
+
+            int[] widthdata1 = { 90, 85, 85, 85, 95 };// 设置dataGridView2的列宽
+            for (int i = widthdata1.Length - 1; i >= 0; i--)
+            {
+                dataGridView2.Columns[i].Width = widthdata1[i];
+            }
+            foreach (DataGridViewColumn column in dataGridView2.Columns)
+            {
+                // 设置列头单元格的样式
+                DataGridViewCellStyle headerStyle = new DataGridViewCellStyle();
+                headerStyle.Alignment = DataGridViewContentAlignment.MiddleCenter; // 设置文字居中
+                column.HeaderCell.Style = headerStyle;
+            }
+            dataGridView2.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;//居中对齐
+
+            dataGridView2.Columns[0].HeaderCell.Value = "工况";
+            dataGridView2.Columns[1].HeaderCell.Value = "气温(℃)";
+            dataGridView2.Columns[2].HeaderCell.Value = "风速(m/s)";
+            dataGridView2.Columns[3].HeaderCell.Value = "覆冰(mm)";
+            dataGridView2.Columns[4].HeaderCell.Value = "计算高度(m)";
+            NewDATA1();
+            NewDATA2();
+            Qiyong();
+        }
+        private void dataGridView1_CellPainting(object sender, DataGridViewCellPaintingEventArgs e)
+
+        {
+            // 自动添加行号程序
+            if (e.ColumnIndex < 0 && e.RowIndex >= 0)
+            {
+                e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
+                Rectangle indexrect = e.CellBounds;
+                indexrect.Inflate(-2, -2);
+                TextRenderer.DrawText(e.Graphics, (e.RowIndex + 1).ToString(), e.CellStyle.Font, indexrect, e.CellStyle.ForeColor, TextFormatFlags.Right);
+                e.Handled = true;
+            }
+        }
+        private void wirename_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            // 连接云端数据库wire表，将其中型号赋值给wirename的Combobox
+            string query = "SELECT * FROM wire WHERE name = @type";
+            using (MySqlConnection connection01 = new MySqlConnection(Global.SQLConnectionString))
+            {
+                MySqlCommand comm01 = new MySqlCommand(query, connection01);
+                try
+                {
+                    connection01.Open();
+                    comm01.Parameters.AddWithValue("@type", wirename.Text);
+                    using (MySqlDataReader dr1 = comm01.ExecuteReader())
+                    {
+                        Jinyong();
+                        while (dr1.Read())
+                        {
+                            // 输出查询结果
+                            dxjm.Text = dr1["area"].ToString();//截面积mm2
+                            wire_diameter.Text = dr1["diameter"].ToString();//直径mm
+                            RTS.Text = dr1["RTS"].ToString();//拉断力N
+                            wire_weight.Text = dr1["weight"].ToString();//单位质量kg/m
+                            elas.Text = dr1["elas"].ToString();//弹性模量
+                            alpha.Text = dr1["alpha"].ToString();//温度膨胀系数1/℃
+                            linef.Text = dr1["linef"].ToString();//新线系数
+                            coolvalue.Text = dr1["coolvalue"].ToString();//新线降温值
+                        }
+                    }
+                }
+                catch (MySqlException ex11)
+                {
+                    Console.WriteLine(ex11.Message);
+                }
+                finally
+                {
+                    comm01.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                }
+            }
+            NewDATA1();
+            NewDATA2();
+            Qiyong();
+        }
+
+        private void Bwirename_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            // 连接云端数据库wire表，将其中型号赋值给Bwirename的Combobox
+            string query = "SELECT * FROM wire WHERE name = @type";
+            using (MySqlConnection connection01 = new MySqlConnection(Global.SQLConnectionString))
+            {
+                MySqlCommand comm01 = new MySqlCommand(query, connection01);
+                try
+                {
+                    connection01.Open();
+                    comm01.Parameters.AddWithValue("@type", Bwirename.Text);
+                    using (MySqlDataReader dr1 = comm01.ExecuteReader())
+                    {
+                        Jinyong();
+                        while (dr1.Read())
+                        {
+                            // 输出查询结果
+                            Bdxjm.Text = dr1["area"].ToString();//截面积mm2
+                            Bwire_diameter.Text = dr1["diameter"].ToString();//直径mm
+                            BRTS.Text = dr1["RTS"].ToString();//拉断力N
+                            Bwire_weight.Text = dr1["weight"].ToString();//单位质量kg/m
+                            Belas.Text = dr1["elas"].ToString();//弹性模量
+                            Balpha.Text = dr1["alpha"].ToString();//温度膨胀系数1/℃
+                            Blinef.Text = dr1["linef"].ToString();//新线系数
+                            Bcoolvalue.Text = dr1["coolvalue"].ToString();//新线降温值℃
+                        }
+                    }
+                }
+                catch (MySqlException ex11)
+                {
+                    Console.WriteLine(ex11.Message);
+                }
+                finally
+                {
+                    comm01.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                }
+            }
+            Qiyong();
+        }
+        private void ds1_ValueChanged(object sender, EventArgs e)
+        {
+            ds2.Minimum = ds1.Value;//最小代表档距确定后，最大代表档距必须不小于它
+        }
+        private void ds2_ValueChanged(object sender, EventArgs e)
+        {
+            ds1.Maximum = ds2.Value;//最小代表档距确定后，最大代表档距必须不小于它
+        }
+        private void Hjzc_ValueChanged(object sender, EventArgs e)
+        {
+            Hjza.Minimum = Hjzc.Value;
+            Hjzb.Minimum = Hjzc.Value;
+        }
+        private void T01_ValueChanged(object sender, EventArgs e)
+        {
+            T02.Minimum = T01.Value;//设置终止温度最大最小值
+            T02.Maximum = 50;
+        }
+        private void T02_ValueChanged(object sender, EventArgs e)
+        {
+            T01.Minimum = -50;//设置终止温度最大最小值
+            T01.Maximum = T02.Value;
+        }
+
+        private void button1_Click(object sender, EventArgs e)//这个按钮用于将数据保存到本地数据库里
+        {
+            string query = "UPDATE form_wire SET 导线型号 = @wirename,线对地平均高度 = @Hjz0,线设计安全系数 = @fsafety,线平均运行张力 = @everydaytension,最小代表档距 = @ds1,最大代表档距 = @ds2,计算步长 = @ds0" +
+                            ",地线型号 = @Bwirename,地线对地平均高度 = @BHjz0,导地线水平距离 = @ls,导地线垂直距离 = @lh,导地线配合公式 = @defines,线路类型 = @LineType,上相导线对地平均高度 = @Hjza" +
+                            ",中相导线对地平均高度 = @Hjzb,下相导线对地平均高度 = @Hjzc,气象区名称 = @Weathername,地面粗糙度 = @Grh,最低架线温度 = @T01,最高架线温度 = @T02,架线温度步长 = @T03,最大张力百分数 = @Fbpercent" +
+                            ",覆冰验算温度 = @Fbtemp,覆冰验算风速 = @Fbwind  WHERE ID = 2";//载入工程数据到本地数据库。
+
+            using (OleDbConnection conn2 = new OleDbConnection(Global.LocalConnectionString))
+            {
+                OleDbCommand cmd = new OleDbCommand(query, conn2);
+
+                cmd.Parameters.AddWithValue("@wirename", wirename.Text);
+                cmd.Parameters.AddWithValue("@Hjz0", Hjz0.Text);
+                cmd.Parameters.AddWithValue("@fsafety", fsafety.Text);
+                cmd.Parameters.AddWithValue("@everydaytension", everydaytension.Text);
+                cmd.Parameters.AddWithValue("@ds1", ds1.Text);
+                cmd.Parameters.AddWithValue("@ds2", ds2.Text);
+                cmd.Parameters.AddWithValue("@ds0", ds0.Text);
+                cmd.Parameters.AddWithValue("@Bwirename", Bwirename.Text);
+                cmd.Parameters.AddWithValue("@BHjz0", BHjz0.Text);
+                cmd.Parameters.AddWithValue("@ls", ls.Text);
+                cmd.Parameters.AddWithValue("@lh", lh.Text);
+                cmd.Parameters.AddWithValue("@defines", defines.Text);
+                cmd.Parameters.AddWithValue("@LineType", LineType.Text);
+                cmd.Parameters.AddWithValue("@Hjza", Hjza.Text);
+                cmd.Parameters.AddWithValue("@Hjzb", Hjzb.Text);
+                cmd.Parameters.AddWithValue("@Hjzc", Hjzc.Text);
+                cmd.Parameters.AddWithValue("@Weathername", Weathername.Text);
+                cmd.Parameters.AddWithValue("@Grh", Grh0.Text);
+                cmd.Parameters.AddWithValue("@T01", T01.Text);
+                cmd.Parameters.AddWithValue("@T02", T02.Text);
+                cmd.Parameters.AddWithValue("@T03", T03.Text);
+                cmd.Parameters.AddWithValue("@Fbpercent", Fbpercent.Text);
+                cmd.Parameters.AddWithValue("@Fbtemp", Fbtemp.Text);
+                cmd.Parameters.AddWithValue("@Fbwind", Fbwind.Text);
+
+                conn2.Open(); // 打开ACCESS数据库
+                int result = cmd.ExecuteNonQuery();
+                conn2.Close();
+                NewDATA1();
+                NewDATA2();
+            }
+        }
+        private void Hjz0_ValueChanged(object sender, EventArgs e)
+        {
+            NewDATA1();
+        }
+        private void Weathername_SelectedIndexChanged(object sender, EventArgs e)//气象区名称的变化，会让下面的数据变化
+        {
+            NewDATA1();
+            NewDATA2();
+        }
+
+        private void Grh0_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            NewDATA1();
+            NewDATA2();
+        }
+
+        private void Hjzb_ValueChanged(object sender, EventArgs e)
+        {
+            NewDATA2();
+        }
+        private void Star_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void Jinyong()//禁用这些控件
+        {
+            wirename.SelectedIndexChanged -= wirename_SelectedIndexChanged;
+            Bwirename.SelectedIndexChanged -= Bwirename_SelectedIndexChanged;
+            Weathername.SelectedIndexChanged -= Weathername_SelectedIndexChanged;
+            Grh0.SelectedIndexChanged -= Grh0_SelectedIndexChanged;
+            Hjzb.ValueChanged -= Hjzb_ValueChanged;
+        }
+
+        private void Qiyong()//启用这些控件
+        {
+            wirename.SelectedIndexChanged += wirename_SelectedIndexChanged;
+            Bwirename.SelectedIndexChanged += Bwirename_SelectedIndexChanged;
+            Weathername.SelectedIndexChanged += Weathername_SelectedIndexChanged;
+            Grh0.SelectedIndexChanged += Grh0_SelectedIndexChanged;
+            Hjzb.ValueChanged += Hjzb_ValueChanged;
+        }
+
+        private void NewDATA1()//dataGridView1的数据根据其他控件的变化而变化
+        {
+            dataGridView1.ColumnCount = 4; // 设置dataGridView1列数
+            dataGridView1.RowCount = 18; // 设置dataGridView1行数
+
+            Conductor Wirename = Global.dbSystem.GetDataTable("SELECT * FROM wire WHERE name = '" + wirename.Text + "'", null).ToSingleModel<Conductor>();
+            WeatherCondition weatherS = WeatherCondition.GetWeatherCondition(Weathername.Text, Convert.ToDouble(coolvalue.Text), Grh0.Text, Convert.ToDouble(Hjz0.Text));//调用WeatherCondition，这个方法写在模块的weatherCondition里
+
+            for (int i = 0; i < 18; i++)
+            {
+                for (int j = 0; j < 4; j++)
+                {
+                    dataGridView1.Rows[i].Cells[0].Value = weatherS.calweather[i].name;//工况名称
+                    dataGridView1.Rows[i].Cells[1].Value = weatherS.calweather[i].Temperature;//气温(℃)
+                    dataGridView1.Rows[i].Cells[2].Value = weatherS.calweather[i].WindSpeed;//风速(m/s)
+                    dataGridView1.Rows[i].Cells[3].Value = weatherS.calweather[i].IceValue;//覆冰(mm)
+
+                }
+                if (i <= 10)
+                { dataGridView1.Rows[i].ReadOnly = true; }
+                else
+                { dataGridView1.Rows[i].DefaultCellStyle.ForeColor = Color.Red; }
+            }           
+
+        }
+        private void NewDATA2()//dataGridView2的数据根据其他控件的变化而变化
+        {
+            dataGridView2.ColumnCount = 5; // 设置dataGridView2列数
+            dataGridView2.RowCount = 2; // 设置dataGridView2行数
+
+            for (int i = 1; i <= 3; i++)
+            {
+                dataGridView2.Rows[0].Cells[i].Value = dataGridView1.Rows[3].Cells[i].Value;
+                dataGridView2.Rows[1].Cells[i].Value = dataGridView1.Rows[2].Cells[i].Value;
+            }
+            dataGridView2.Rows[0].Cells[0].Value = "荷载覆冰";
+            dataGridView2.Rows[1].Cells[0].Value = "荷载大风";
+            dataGridView2.Rows[0].Cells[4].Value = Hjzb.Value.ToString();
+            dataGridView2.Rows[1].Cells[4].Value = Hjzb.Value.ToString();            
+        }
+
+
+    }
+}

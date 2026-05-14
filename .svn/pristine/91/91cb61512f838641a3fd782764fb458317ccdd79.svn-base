@@ -1,0 +1,122 @@
+﻿using System;
+using MySql.Data.MySqlClient;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using OHLD.Model.Structure;
+using OHLD.Common;
+
+namespace OHLD
+{
+    /// <summary>
+    /// 
+    /// </summary>
+    class StrPara
+    {
+        public object[] Strweight(string strType, double strAngle, string insMaterial, string insType, int insNum)//绝缘子串的串长\串重\受风面积等，周贺编写
+        {
+            object[] arr = new object[14];//定义一个一维数组，盛放金具串的相关参数
+            //数组arr从0到13 分别为：
+            //0：单肢复合绝缘子折算成盘型绝缘子片数”
+            //1绝缘子总片数
+            //2单片绝缘子质量（kg）
+            //3单片绝缘子高度（mm）
+            //4金具质量（kg）
+            //5金具+绝缘子质量（kg）
+            //6金具长（m）
+            //7金具+绝缘子总长（m）
+            //8金具覆冰增重折合绝缘子片数
+            //9金具受风面积（m2）
+            //10金具+绝缘子受风面积（m2）
+            //11有没有完成金具串计算的提示说明
+            //12联数，在荷载计算时需要用到而增加
+            //13单片绝缘子受风面积（m2/片）
+            string query;
+            if (strType != "")// 连接云端数据库绝缘子“insulator_string”表，完成金具串相关计算
+            {
+                query = "SELECT DISTINCT * FROM insulator_string WHERE Model= '" + strType + "'";
+                InsulatorString insulatorString = Global.dbSystem.GetDataTable(query, null).ToSingleModel<InsulatorString>();
+                if (insulatorString != null)
+                {
+                    if (insulatorString.Type.ToString() == "V型悬垂串" || insulatorString.Type.ToString() == "V型跳线串")
+                    {
+                        arr[1] = Convert.ToInt16(insulatorString.UnitNum.ToString()) * insNum * 2; //绝缘子总片数                                    
+                        arr[6] = Math.Round(Convert.ToDouble(insulatorString.StrLength_or_VstrLegLength_Non_adjustable.ToString()) * Math.Cos(strAngle / 2 / 180 * Global.Pi) + Convert.ToDouble(insulatorString.VstrLinkPlateHoleToWireLength.ToString()), 2) / 1000; //V串金具长度，单位折成m
+                    }
+                    else
+                    {
+                        arr[1] = Convert.ToInt16(insulatorString.UnitNum.ToString()) * insNum * 1;//绝缘子总片数                                    
+                        arr[6] = Math.Round(Convert.ToDouble(insulatorString.StrLength_or_VstrLegLength_Non_adjustable.ToString()) / 1000,2);//其他串金具长度，单位折成m
+                    }
+                    arr[4] = Convert.ToDouble(insulatorString.Weight.ToString());//金具总质量，kg
+                    arr[8] = Convert.ToInt16(insulatorString.UnitNum.ToString()) * Convert.ToInt16(insulatorString.SplitNum.ToString());//在计算金具覆冰增重时，周贺自己编写的一个公式：金具折合绝缘子片数=金具串联数×导线分裂数，比如4联耐张串挂6分裂导线，默认这个金具串的金具等同于24片绝缘子
+                    arr[9] = Convert.ToDouble(insulatorString.WindwardArea​.ToString());//金具受风面积，m2
+                    arr[11] = "完成计算!";
+                    arr[12] = Convert.ToInt16(insulatorString.UnitNum.ToString());//联数，在荷载计算时需要用到而增加
+                }
+                else
+                { arr[11] = "数据库无此金具串"; }
+            }
+
+            if (Convert.ToString(arr[11]) != "数据库无此金具串")
+            { 
+                if (insType == "" || insMaterial == "") //这个金具串无绝缘子
+                {
+                    arr[2] = 0;
+                    arr[3] = 0;
+                    arr[0] = 0;
+                    arr[5] = arr[4]; //金具+绝缘子质量
+                    arr[7] = arr[6]; //金具+绝缘子总长，单位折成米
+                    arr[10] = Math.Round(Convert.ToDouble(arr[9]), 2); //受风面积
+                    arr[11] = "该金具串绝缘子数据不全或不需要绝缘子";
+                }
+                else
+                {
+                    query = "SELECT * FROM insulator WHERE Model = '"+ insType + "' AND Material = '"+ insMaterial + "'";
+                    InsulatorX insulatorX = Global.dbSystem.GetDataTable(query, null).ToSingleModel<InsulatorX>();
+                    if (insulatorX != null)
+                    {
+                        arr[2] = Convert.ToDouble(insulatorX.Weight.ToString());//质量kg
+                        arr[3] = Convert.ToDouble(insulatorX.StructuralHeight.ToString());//结构高度mm
+                        if (insMaterial == "复合")
+                        {arr[0] = Math.Round(Convert.ToDouble(insulatorX.StructuralHeight.ToString()) / 240,2); } //按照240mm盘型绝缘子折算复合绝缘子数量
+                        arr[5] = Convert.ToInt16(arr[1]) * Convert.ToDouble(arr[2]) + Convert.ToDouble(arr[4]);//金具+绝缘子质量
+                        arr[7] = Math.Round(Convert.ToDouble(arr[6]) + insNum * Convert.ToDouble(arr[3]) / 1000 * Math.Cos(strAngle / 2 / 180 * Global.Pi), 2); //金具+绝缘子总长，单位折成米
+                        arr[10] = Math.Round(Convert.ToDouble(arr[9]) + Convert.ToDouble(arr[1]) * Convert.ToDouble(insulatorX.WindReceivedArea.ToString()) * Math.Cos(strAngle / 2 / 180 * Global.Pi), 2);//受风面积
+                        arr[11] = "完成计算!";
+                        arr[13] = Convert.ToDouble(insulatorX.WindReceivedArea.ToString());//单片绝缘子受风面积;
+                    }
+                    else //如果绝缘子栏有参数但数据库中没查到这个绝缘子
+                    {
+                        arr[2] = 0;
+                        arr[3] = 0;
+                        arr[0] = 0;
+                        arr[5] = arr[4]; //金具+绝缘子质量
+                        arr[7] = arr[6]; //金具+绝缘子总长，单位折成米
+                        arr[10] = Math.Round(Convert.ToDouble(arr[9]), 2); //受风面积
+                        arr[11] = "数据库无此绝缘子";
+                        arr[13] = 0.01;
+                    }
+                }
+            }
+            return arr;
+        }
+        public double StrLength(string strType, string insMaterial, string insType, int insNum)//耐张绝缘子串的串长，周贺编写
+        {
+            double strLength = 0;
+            string query = "SELECT DISTINCT * FROM insulator_string WHERE Model= '" + strType + "'";
+            InsulatorString insulatorString = Global.dbSystem.GetDataTable(query, null).ToSingleModel<InsulatorString>();
+            if (insulatorString != null)
+            {strLength = Math.Round(Convert.ToDouble(insulatorString.StrLength_or_VstrLegLength_Non_adjustable.ToString()), 2); }//金具长，单位mm
+
+            query = "SELECT * FROM insulator WHERE Model = '" + insType + "' AND Material = '" + insMaterial + "'";
+            InsulatorX insulatorX = Global.dbSystem.GetDataTable(query, null).ToSingleModel<InsulatorX>();
+            if (insulatorX != null)
+            {strLength = Math.Round((strLength + insNum * Convert.ToDouble(insulatorX.StructuralHeight.ToString())) / 1000 ,2); } //金具+绝缘子总长，单位折成米
+
+            return strLength;
+        }
+    }
+}

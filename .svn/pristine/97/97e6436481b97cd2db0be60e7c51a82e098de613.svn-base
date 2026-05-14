@@ -1,0 +1,159 @@
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Drawing;
+using System.Linq;
+using System.Text;
+using System.Windows.Forms;
+using MySql.Data.MySqlClient;//连接MySql数据库需要使用这个命名空间
+using System.Data.OleDb;//连接本地access数据库需要使用这个命名空间
+
+namespace LineDatabaseManagementTool.UI
+{
+    public partial class FrmLogin : DevExpress.XtraEditors.XtraForm
+    {        
+        public FrmLogin()
+        {
+            InitializeComponent();
+        }
+        private void FrmLogin_Load(object sender, EventArgs e)//界面打开时需要加载的内容
+        {
+            OleDbConnection conn01 = new OleDbConnection();
+                        
+            conn01.ConnectionString = Global.LocalConnectionString;//连接本地数据库
+            conn01.Open();
+            OleDbCommand comm = new OleDbCommand("SELECT COUNT(*) FROM userinform", conn01);
+            int rowsCount = Convert.ToInt32(comm.ExecuteScalar().ToString()); // 符合查询要求的数据行数
+
+            string strSql = "SELECT DISTINCT 用户名,密码 FROM userinform"; // 把密码和用户名、用户权限都提出来
+            comm = new OleDbCommand(strSql, conn01);
+
+            using (OleDbDataReader dr0 = comm.ExecuteReader())
+            {
+                for (int i = 0; i < rowsCount; i++)
+                {
+                    if (dr0.Read())
+                    {
+                        ComboBox1.Items.Add(dr0["用户名"].ToString());
+                        ComboBox1.SelectedIndex = 0;
+                        TextBox2.Text=dr0["密码"].ToString();
+                    }
+                }
+                comm.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+            }
+            conn01.Close();
+        }
+        private void Btnok_Click(object sender, EventArgs e)//1点击“确定”按钮后需要发生的动作
+        {
+            MySqlConnection conn = new MySqlConnection();
+            //MySqlCommand comm = new MySqlCommand();
+            FolderBrowserDialog folderBrowserDialog = new FolderBrowserDialog();
+            
+            string password = "";
+            int logins_mum = 0;//用于盛放登录次数
+
+            conn.ConnectionString = Global.SQLConnectionString;
+            conn.Open();
+
+            string strSql = "SELECT 密码, 用户, 用户权限, 累计登录次数 FROM userinform WHERE 用户名 = @username"; // 使用参数化查询
+            MySqlCommand comm = new MySqlCommand(strSql, conn);
+            comm.Parameters.AddWithValue("@username", ComboBox1.Text); // 使用参数化查询以防止SQL注入
+
+            using (MySqlDataReader dr0 = comm.ExecuteReader())
+            {
+                if (dr0.Read())
+                {
+                    password = dr0["密码"].ToString();
+                    Global.Username = dr0["用户"].ToString();
+                    Global.PWD = password;
+                    string intData =  dr0["累计登录次数"].ToString();
+                    logins_mum = Int32.Parse(intData);
+                }
+                if (password == "123456")//1.1 password 是从云端数据库中读取的密码，所以如果是初始密码，就要自动打开修改密码界面要求修改密码
+                {
+                    UI.ChangePW changqq = new UI.ChangePW();
+                    changqq.Show();
+                    this.Hide();
+                }
+                else
+                {
+                    if (TextBox2.Text == password)//1.2 如果密码已经修改过，不再是初始密码，且输入的密码又与云端的密码一致，则需要保存这次登录的密码。
+                    {
+                        string query = "UPDATE userinform SET 用户名 = @username,密码 = @password,最近登录时间 = @timer WHERE ID = 1";//往本地数据库中填入用户名、密码、登录次数
+                        using (OleDbConnection conn01 = new OleDbConnection(Global.LocalConnectionString))
+                        {
+                            OleDbCommand cmd = new OleDbCommand(query, conn01);
+                            cmd.Parameters.AddWithValue("@username", this.ComboBox1.Text);
+                            cmd.Parameters.AddWithValue("@password", password);
+                            cmd.Parameters.AddWithValue("@timer", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+                            conn01.Open(); // 打开ACCESS数据库
+                            int result = cmd.ExecuteNonQuery();
+                            conn01.Close();
+                        }
+
+                        using (MySqlConnection conn01 = new MySqlConnection(Global.SQLConnectionString))
+                        {
+                            query = "UPDATE userinform SET 最近登录时间 = @timer,累计登录次数 = @logins_number WHERE 用户名 = @username";//往云端数据库中填入最近登录时间、累计登录次数
+                            MySqlCommand cmd = new MySqlCommand(query, conn01);
+                            cmd.Parameters.AddWithValue("@timer", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+                            cmd.Parameters.AddWithValue("@logins_number", logins_mum + 1);
+                            cmd.Parameters.AddWithValue("@username", this.ComboBox1.Text);
+
+                            conn01.Open(); // 打开Mysql数据库
+                            int result = cmd.ExecuteNonQuery();
+                            conn01.Close();
+                        }
+
+                        this.Close();
+                        Global.LoginOK = true;//运行主程序;
+                    }
+                    else//1.3 如果输入的密码与云端的密码不一致，则提示密码错误
+                    {
+                        MessageBox.Show("用户名或密码错误，请重新输入，如忘记密码，请联系管理员");
+                    }
+                }
+                comm.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+            }
+            conn.Close();
+        }
+        private void BtnRemb_Click(object sender, EventArgs e)//2点击“修改密码”按钮后需要发生的动作
+        {
+            MySqlConnection conn = new MySqlConnection();            
+            FolderBrowserDialog folderBrowserDialog = new FolderBrowserDialog();
+
+            string password = "";
+            conn.ConnectionString = Global.SQLConnectionString;
+            conn.Open();
+
+            string strSql = "SELECT 密码, 用户, 用户权限 FROM userinform WHERE 用户名 = @username"; // 使用参数化查询
+            MySqlCommand comm = new MySqlCommand(strSql, conn);
+            comm.Parameters.AddWithValue("@username", ComboBox1.Text); // 使用参数化查询以防止SQL注入
+
+            using (MySqlDataReader dr0 = comm.ExecuteReader())
+            {
+                if (dr0.Read())
+                {
+                    password = dr0["密码"].ToString();
+                    Global.PWD = password;
+                    Global.Username = dr0["用户"].ToString();
+                    Global.UserRtx = ComboBox1.Text;//显示在更改密码界面
+                }
+                if (TextBox2.Text == password)//1.2 如果不是初始密码，且输入的密码又与云端的密码一致，则需要保存这次登录的密码。
+                {                    
+                    ChangePW changePW = new ChangePW();
+                    changePW.Show();//显示changePW窗口
+                    this.Hide();//隐藏本窗口
+                }
+                else
+                {
+                    MessageBox.Show("用户名或密码错误，请重新输入后再点击修改密码，如忘记密码，请联系管理员");
+                }
+            }
+        }
+        private void Btncancel_Click(object sender, EventArgs e)//3点击“取消”按钮后需要发生的动作
+        {
+            this.Close();
+        }
+    }
+}

@@ -1,0 +1,370 @@
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Drawing;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using MySql.Data.MySqlClient;
+using Excel = Microsoft.Office.Interop.Excel;
+using System.Data.OleDb;//连接本地access数据库需要使用这个命名空间
+
+namespace OHLD.UI
+{
+    public partial class DBscan : Form
+    {
+        public DBscan()
+        {
+            InitializeComponent();
+        }
+
+        private void DBscan_Load(object sender, EventArgs e)
+        {
+            List<string> myStringArray = new List<string>();
+            string query01 = "";
+            int Col = 0;
+            WeatherName.DropDownStyle = ComboBoxStyle.DropDownList;//让这个ComboBox控件只读
+            Grh.DropDownStyle = ComboBoxStyle.DropDownList;//让这个ComboBox控件只读
+            Wire.DropDownStyle = ComboBoxStyle.DropDownList;//让这个ComboBox控件只读
+            Hjz.ReadOnly = true;//让这个控件不能手动修改，只能通过上下键调整
+            if (OverHLDesign.Tablename == "weather")
+            {
+                // 连接云端数据库weather表，将其中气象区名称赋值给第一个ComboBox
+                string query = "SELECT DISTINCT 气象区名称 FROM weather";
+                using (MySqlConnection connection01 = new MySqlConnection(Global.SQLConnectionString))
+                {
+                    MySqlCommand comm01 = new MySqlCommand(query, connection01);
+                    try
+                    {
+                        connection01.Open();
+                        using (MySqlDataReader dr1 = comm01.ExecuteReader())
+                        {
+                            while (dr1.Read())
+                            {
+                                // 输出查询结果
+                                WeatherName.Items.Add(dr1["气象区名称"]);                                
+                            }
+                        }
+                    }
+                    catch (MySqlException ex11)
+                    {
+                        Console.WriteLine(ex11.Message);
+                    }
+                    finally
+                    {
+                        comm01.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                    }
+                }
+
+                Grh.Items.Add("A");
+                Grh.Items.Add("B");
+                Grh.Items.Add("C");
+                Grh.Items.Add("D");
+
+                Hjz.Maximum = 300;//设置对地高度最大最小值
+                Hjz.Minimum = 10;
+
+                // 连接云端数据库Wire表，将其中气象区名称赋值给第一个ComboBox
+                query = "SELECT DISTINCT name FROM wire";
+
+                using (MySqlConnection connection01 = new MySqlConnection(Global.SQLConnectionString))
+                {
+                    MySqlCommand comm01 = new MySqlCommand(query, connection01);
+                    try
+                    {
+                        connection01.Open();
+                        using (MySqlDataReader dr1 = comm01.ExecuteReader())
+                        {
+                            while (dr1.Read())
+                            {
+                                // 输出查询结果
+                                Wire.Items.Add(dr1["name"]); //导线型号                               
+                            }
+                        }
+                    }
+                    catch (MySqlException ex11)
+                    {
+                        Console.WriteLine(ex11.Message);
+                    }
+                    finally
+                    {
+                        comm01.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                    }
+                }
+                query = "SELECT * FROM form_weather WHERE ID = 2";
+                using (OleDbConnection connection01 = new OleDbConnection(Global.LocalConnectionString))
+                {
+                    OleDbCommand comm01 = new OleDbCommand(query, connection01);
+                    try
+                    {
+                        connection01.Open();
+                        using (OleDbDataReader dr1 = comm01.ExecuteReader())
+                        {
+                            if (dr1.Read())
+                            {
+                                // 输出查询结果
+                                WeatherName.Text = dr1["WeatherName"].ToString();
+                                Grh.Text = dr1["Grh"].ToString();
+                                Hjz.Text = dr1["Hjz"].ToString();
+                                Wire.Text = dr1["Wire"].ToString();
+                            }
+                        }
+                    }
+                    catch (OleDbException ex01)
+                    {
+                        Console.WriteLine(ex01.Message);
+                    }
+                    finally
+                    {
+                        comm01.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                    }
+                }
+
+
+                this.Text="气象区";
+                query01 = "SELECT WeatherName,WindSpeed,IceThickness,LowTemp,AverageTemp,WindTemp,IceTemp,HighTemp,IceArea,EverProj FROM weather ORDER BY WeatherName ASC";
+                myStringArray= new List<string> { "气象区名称", "风速(m/s)", "覆冰(mm)", "最低气温(℃)", "平均气温(℃)", "大风同时气温(℃)", "覆冰同时气温(℃)", "最高气温(℃)", "冰区轻L中M重H", "应用工程" };
+                Col = 9;//放在Dadagrid中的列数为几，就取列数减1，用于给表头列重新添加表头名称
+
+            }
+            else 
+            {
+                label1.Visible = false;
+                label2.Visible = false;
+                label3.Visible = false;
+                label4.Visible = false;
+                WeatherName.Visible = false;
+                Grh.Visible = false;
+                Hjz.Visible = false;
+                Wire.Visible = false;
+                Button_weather.Visible = false;
+
+
+                if (OverHLDesign.Tablename == "wire")//导线参数查询界面
+                {
+                    this.Text = "导地线";
+                    query01 = string.Format(@"SELECT name,area,diameter,RTS,weight,elas,alpha,coolvalue,linef,alsteel_ratio,parasource FillPerson FROM {0} ORDER BY name ASC", OverHLDesign.Tablename);
+                    myStringArray = new List<string> { "型号", "截面积(mm2)", "直径(mm)", "拉断力(N)", "单位质量(kg/m)", "弹性模量", "温度膨胀系数", "新线降温值", "新线系数", "铝钢截面比", "型号和参数来源", "填写人" };
+                    Col = 10;//放在Dadagrid中的列数为几，就取列数减1，用于给表头列重新添加表头名称
+                }
+
+                if (OverHLDesign.Tablename == "insulator")//导线参数查询界面
+                {
+                    this.Text = "绝缘子";
+                    query01 = string.Format(@"SELECT 类别,材质,型号,名称,交直流,破坏负荷,质量,公称直径,结构高度,爬电距离,受风面积,备注,型号和参数来源,填写人 FROM {0} ORDER BY 材质 ASC", OverHLDesign.Tablename);
+                    myStringArray = new List<string> { "类别", "材质", "型号", "名称", "交直流", "破坏负荷(kN)", "质量(kg)", "公称直径(mm)", "结构高度(mm)", "爬电距离(kV/mm)", "受风面积(m2)", "备注", "型号和参数来源", "填写人" };
+                    Col = 13;//放在Dadagrid中的列数为几，就取列数减1，用于给表头列重新添加表头名称
+                }
+
+                if (OverHLDesign.Tablename == "hardware_protective")//防护金具参数查询界面
+                {
+                    query01 = string.Format(@"SELECT 类别,型号,适用导线,质量,备注,型号和参数来源 填写人 FROM {0} ORDER BY 类别 ASC", OverHLDesign.Tablename);
+                    myStringArray = new List<string> { "类别", "型号", "适用导线", "质量(kg)", "备注", "型号和参数来源", "填写人" };
+                    this.Text = "防护金具";
+                    Col = 6;//放在Dadagrid中的列数为几，就取列数减1，用于给表头列重新添加表头名称
+                }
+
+                if (OverHLDesign.Tablename == "hardware_totower")//连塔金具参数查询界面
+                {
+                    this.Text = "连塔金具";
+                    query01 = string.Format(@"SELECT 类别,型号,结构强度,质量,要求塔材挂点板数,宽度L,高度H,开口宽度C,螺杆直径M,备注,型号和参数来源,填写人 FROM {0} ORDER BY 型号 ASC", OverHLDesign.Tablename);
+                    myStringArray = new List<string> { "类别", "型号", "结构强度(kN)", "质量(kg)", "要求塔材挂点板数", "宽度L(mm)", "高度H(mm)", "开口宽度C(mm)", "螺杆直径M(mm)", "备注", "型号和参数来源", "填写人" };
+                    Col = 11;//放在Dadagrid中的列数为几，就取列数减1，用于给表头列重新添加表头名称
+                }
+
+                if (OverHLDesign.Tablename == "hardware_adjlength")//调长金具参数查询界面
+                {
+                    this.Text = "调长金具";
+                    query01 = string.Format(@"SELECT 类别,型号,结构强度,质量,几档调节,调长1,调长2,调长3,调长4,调长5,调长6,调长7,调长8,调长9,调长10,调长11,调长12,调长13,备注,型号和参数来源,填写人 FROM {0} ORDER BY 型号 ASC", OverHLDesign.Tablename);
+                    myStringArray = new List<string> { "类别", "型号", "结构强度(kN)", "质量(kg)", "几档调节", "调长1(mm)", "调长2(mm)", "调长3(mm)", "调长4(mm)", "调长5(mm)", "调长6(mm)", "调长7(mm)", "调长8(mm)", "调长9(mm)", "调长10(mm)", "调长11(mm)", "调长12(mm)", "调长13(mm)", "备注", "型号和参数来源", "填写人" };
+                    Col = 21;//放在Dadagrid中的列数为几，就取列数减1，用于给表头列重新添加表头名称
+                }
+
+                if (OverHLDesign.Tablename == "ground_device")//接地装置参数查询界面
+                {
+                    this.Text = "接地装置";
+                    query01 = string.Format(@"SELECT 类别,型号,电压等级,土壤电阻率,工频电阻,塔基地形,主要尺寸H,主要尺寸L,主要尺寸S,圆钢接地体长度,圆钢接地体质量,接地角钢长度,接地角钢质量,石墨围框与射线长度,石墨围框与射线质量,接地材料总质量,接地模块数,土石方,备注,型号和参数来源,填写人 FROM {0} ORDER BY 型号 ASC", OverHLDesign.Tablename);
+                    myStringArray = new List<string> { "类别", "型号", "电压等级(kV)", "土壤电阻率(Ωm)", "工频电阻(Ω)", "塔基地形", "主要尺寸H(m)", "主要尺寸L(m)", "主要尺寸S(m)", "圆钢接地体长度(m)", "圆钢接地体质量(kg)", "接地角钢长度(m)", "接地角钢质量(kg)", "石墨围框与射线长度(m)", "石墨围框与射线质量(kg)", "接地材料总质量(kg)", "接地模块数", "土石方量(m3)", "备注", "型号和参数来源", "填写人" };
+                    Col = 21;//放在Dadagrid中的列数为几，就取列数减1，用于给表头列重新添加表头名称
+                }
+                if (OverHLDesign.Tablename == "spacer_wire")//接地装置参数查询界面
+                {
+                    this.Text = "间隔棒安装方案";
+                    query01 = string.Format(@"SELECT 安装方案,分裂数,平均次档距,导线型号,参考覆冰值,N1,N2,N3,N4,N5,N6,N7,N8,N9,N10,N11,N12,N13,N14,N15,N16,N17,N18,N19,N20,N21,N22,N23,N24,N25,N26,N27,备注,填写人 FROM {0} ORDER BY 安装方案 ASC", OverHLDesign.Tablename);
+                    myStringArray = new List<string> { "安装方案", "分裂数", "平均次档距(m)", "导线型号", "参考覆冰值(m)", "1只", "2只", "3只", "4只", "5只", "6只", "7只", "8只", "9只", "10只", "11只", "12只", "13只", "14只", "15只", "16只", "17只", "18只", "19只", "20只", "21只", "22只", "23只", "24只", "25只", "26只", "27只", "备注", "填写人" };
+                    Col = 33;//放在Dadagrid中的列数为几，就取列数减1，用于给表头列重新添加表头名称
+                }
+                //strSQL = string.Format(@"update constructiondra_circ set ProjNumber=@ProjNumber,ProjName=@ProjName,ProjOwner=@ProjOwner,ManagerA=@ManagerA,ManagerB=@ManagerB,Voltage=@Voltage,LoopNum=@LoopNum,OverheadLength=@OverheadLength,CableLength=@CableLength,SpecialDescript=@SpecialDescript,ProjCreation=@ProjCreation,CompleteSelectL=@CompleteSelectL,CompleteLocate=@CompleteLocate,CompleteGeological=@CompleteGeological,CompleteBudget=@CompleteBudget,CompleteList=@CompleteList,CompleteStartDr=@CompleteStartDr,CompleteTowerDr=@CompleteTowerDr,CompleteElectricalDr=@CompleteElectricalDr,CompleteBuiltDr=@CompleteBuiltDr,SpecialProblem=@SpecialProblem,ProjStatus=@ProjStatus WHERE ProjName='{0}'AND ProjNumber='{1}'", dr["ProjName", DataRowVersion.Original].ToString(), dr["ProjNumber", DataRowVersion.Original].ToString());
+
+
+            }
+                NewMethod(query01, myStringArray, Col);//调用NewMethod方法
+        }
+        private void WeatherDG_CellPainting(object sender, DataGridViewCellPaintingEventArgs e)
+        {
+            // 自动添加行号程序
+            if (e.ColumnIndex < 0 && e.RowIndex >= 0)
+            {
+                e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
+                Rectangle indexrect = e.CellBounds;
+                indexrect.Inflate(-2, -2);
+                TextRenderer.DrawText(e.Graphics, (e.RowIndex + 1).ToString(), e.CellStyle.Font, indexrect, e.CellStyle.ForeColor, TextFormatFlags.Right);
+                e.Handled = true;
+            }
+        }
+        /// <summary>
+        /// 
+        /// </summary>
+        /// <param name="query01"></param>
+        /// <param name="myStringArray01"></param>
+        /// <param name="Col"></param>
+        private void NewMethod(string query01, List<string> myStringArray01, int Col)
+        {
+            // 连接云端数据库Wire表，将其中气象区名称赋值给第一个ComboBox            
+            using (MySqlConnection connection01 = new MySqlConnection(Global.SQLConnectionString))
+            {
+                MySqlCommand comm = new MySqlCommand(query01, connection01);
+                try
+                {
+                    connection01.Open();
+                    DataTable dataTable1 = new DataTable();
+                    MySqlDataAdapter adapter1 = new MySqlDataAdapter(comm);
+                    adapter1.Fill(dataTable1);
+                    WeatherDG.DataSource = dataTable1;
+                    //int[] widthdata = { 170, 90, 90, 100, 100, 130, 130, 100, 110, 200 };
+                    string[] myStringArray = myStringArray01.ToArray();
+
+                    for (int i = 0; i < Col; i++)//Col是列数
+                    {
+                        WeatherDG.Columns[i].HeaderText = myStringArray[i];
+                        //WeatherDG.Columns[i].Width = widthdata[i];
+                    }
+
+                    WeatherDG.AlternatingRowsDefaultCellStyle.BackColor = Color.AliceBlue; // 设置行交替色
+                    WeatherDG.ColumnHeadersDefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter; //设置表头文字居中对齐
+
+                }
+                catch (MySqlException ex02)
+                {
+                    Console.WriteLine(ex02.Message);
+                }
+                finally
+                {
+                    comm.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                }
+            }
+        }
+
+        private void Button_weather_Click(object sender, EventArgs e)
+        {
+            object[,] weatherS = new object[18,4];
+            weatherS = new WeatherTable().Weathercal(WeatherName.Text, Wire.Text, Grh.Text, Convert.ToDouble(Hjz.Text)); //调用方法Weathercal，这个方法写在模块的weatherTable里
+
+            Excel.Application xlApp = new Excel.Application();
+            if (xlApp == null)
+            {
+                MessageBox.Show("无法启动Excel，可能没有安装Excel或者安装不正确。");
+                return;
+            }
+            Excel.Workbook xlWorkBook = xlApp.Workbooks.Add();
+            Excel.Worksheet xlWorkSheet = xlWorkBook.Sheets["Sheet1"];
+            xlWorkSheet.Name = "气象条件";
+
+
+            string[] arrCANS = new string[] { "气象区名称", "地面粗糙度", "导线平均高度m", "冰区", "导线型号" };
+
+            xlApp.DisplayAlerts = false; // 关闭警告,避免合并单元格的时候跳出提醒框
+            for (int i = 0; i <= 4; i++)
+            { 
+                xlWorkSheet.Cells[i + 1, "B"].Value = arrCANS[i];
+                xlWorkSheet.Cells[i + 1, 3].Resize(1, 3).Merge(Type.Missing);
+            }
+
+            xlWorkSheet.Cells[1, 3].Value = WeatherName.Text;//气象区名称
+            xlWorkSheet.Cells[2, 3].Value = Grh.Text; //地面粗糙度
+            xlWorkSheet.Cells[3, 3].Value = Hjz.Text;//导线平均高度
+            string str = WeatherName.Text;//气象区名称
+            xlWorkSheet.Cells[4, 3].Value = str[str.Length - 1].ToString(); //冰区，也就是H\M\L
+            xlWorkSheet.Cells[5, 3].Value = Wire.Text;//导线型号
+
+            xlWorkSheet.Cells[6, 1].Resize(1, 5).Interior.ColorIndex = 3;//填充红色
+            xlWorkSheet.Cells[4, 3].Font.ColorIndex = 3;//字体红色
+            xlWorkSheet.Cells[7, 3].Resize(5, 1).Font.ColorIndex = 3;//字体红色
+            xlWorkSheet.Cells[9, 4].Font.ColorIndex = 3;//字体红色
+            xlWorkSheet.Cells[10, 5].Font.ColorIndex = 3;//字体红色
+
+            xlWorkSheet.Cells[6, 1].Value = "序号";
+            xlWorkSheet.Cells[6, 2].Value = "工况";
+            xlWorkSheet.Cells[6, 3].Value = "气温(℃)";
+            xlWorkSheet.Cells[6, 4].Value = "风速(m/s)";
+            xlWorkSheet.Cells[6, 5].Value = "覆冰(mm)";
+
+
+            for (int i = 0; i <= 17; i++)
+            { xlWorkSheet.Cells[7, 1].Offset(i, 0).Value = i + 1;
+                for (int j = 0; j <= 3; j++)
+                {                    
+                    xlWorkSheet.Cells[7, 2].Offset(i, j).Value = weatherS[i,j];//将整个数组填入EXCEL中
+                }
+            }
+            xlWorkSheet.Cells[23, 6] = "注：稀有覆冰工况暂取覆冰工况参数，如有需要请自行修改";
+            xlWorkSheet.Cells[24, 6] = "注：稀有大风工况暂取大风工况参数，如有需要请自行修改";
+            xlWorkSheet.Cells[23, 6].Font.ColorIndex = 3;//字体红色
+            xlWorkSheet.Cells[24, 6].Font.ColorIndex = 3;//字体红色
+            xlWorkSheet.Cells[26, 1] = "设计人：";
+            xlWorkSheet.Cells[26, 2] = Global.Username;
+            xlWorkSheet.Cells[27, 1] = "导出时间：";
+            xlWorkSheet.Cells[27, 2] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");// 输出当前日期和时间
+
+            xlWorkSheet.Range["A1:E27"].HorizontalAlignment = Excel.XlVAlign.xlVAlignCenter; //水平居中
+            xlWorkSheet.Range["A1:E24"].Borders.LineStyle = Excel.XlLineStyle.xlContinuous;// 设置边框
+            xlWorkSheet.Range["B:B"].ColumnWidth = 25;
+
+            xlApp.Visible = true;
+            xlWorkSheet = null;
+            xlWorkBook = null;
+            xlApp = null;
+        }
+
+        //private void WeatherDG_CellContentClick(object sender, DataGridViewCellEventArgs e)
+        //{
+        //    if (WeatherDG.Rows.Count > 0)
+        //    {
+        //        // 创建一个ComboBox的项集合
+        //        var items = new List<string>();
+
+        //        // 遍历DataGridView的每一行
+        //        foreach (DataGridViewRow row in WeatherDG.Rows)
+        //        {
+        //            // 将第一列的值添加到项集合中
+        //            items.Add(row.Cells[0].Value.ToString());
+        //        }
+
+        //        // 将项集合赋给ComboBox的数据源
+        //        WeatherName.DataSource = items;
+        //    }
+        //}
+        private void DBscan_FormClosing(object sender, FormClosingEventArgs e)//关闭时连接本地数据库，将界面数据导入到本地数据库中     
+        {
+            string query = "UPDATE form_weather SET WeatherName = @WeatherName,Grh = @Grh,Hjz = @Hjz,Wire = @Wire WHERE ID = 2";//载入到本地数据库
+            using (OleDbConnection conn2 = new OleDbConnection(Global.LocalConnectionString))
+            {
+                OleDbCommand cmd = new OleDbCommand(query, conn2);
+
+                cmd.Parameters.AddWithValue("@WeatherName", WeatherName.Text);
+                cmd.Parameters.AddWithValue("@Grh", Grh.Text);
+                cmd.Parameters.AddWithValue("@Hjz", Hjz.Text);
+                cmd.Parameters.AddWithValue("@Wire", Wire.Text);
+
+
+                conn2.Open(); // 打开ACCESS数据库
+                int result = cmd.ExecuteNonQuery();
+                conn2.Close();
+            }
+        }
+
+
+    }
+}

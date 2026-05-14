@@ -1,0 +1,277 @@
+﻿using System;
+using MySql.Data.MySqlClient;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace OHLD
+{
+    class WeatherTable
+    {
+        public object[,] Weathercal(string weathername, string wire, string Grh, double Hjz)
+        {
+            //string[] Array = new string[2];
+            //string[] weather = new string[8];
+            object[,] arr = new object[18, 4];//定义一个二维数组，盛放各工况的工况、气温、风速、覆冰
+            //下面是气象条件的八个参数：
+            double windv =0;//最大风速
+            double ice =0;//覆冰工况的覆冰厚度
+            double lowt =0;//最低气温
+            double averaget =0;//平均气温
+            double windt =0;//大风同时气温
+            double icet = 0;//覆冰同时气温
+            double hight =0;//最高气温
+            string icea = "";//冰区：轻L、中M、重H
+
+            // 连接云端数据库Wire表，将其中气象区名称赋值给第一个ComboBox
+
+            string query = "SELECT * FROM weather WHERE 气象区名称 =@weathern";
+            using (MySqlConnection connection01 = new MySqlConnection(Global.SQLConnectionString))
+            {
+                MySqlCommand comm01 = new MySqlCommand(query, connection01);
+                try
+                {
+                    connection01.Open();
+                    comm01.Parameters.AddWithValue("@weathern", weathername);
+                    using (MySqlDataReader dr1 = comm01.ExecuteReader())
+                    {
+                        while (dr1.Read())
+                        {
+                            // 输出查询结果
+                            windv = Convert.ToDouble(dr1["风速"].ToString());
+                            ice = Convert.ToDouble(dr1["覆冰"].ToString());
+                            lowt = Convert.ToDouble(dr1["最低气温"].ToString());
+                            averaget = Convert.ToDouble(dr1["平均气温"].ToString());
+                            windt = Convert.ToDouble(dr1["大风同时气温"].ToString());
+                            icet = Convert.ToDouble(dr1["覆冰同时气温"].ToString());
+                            hight = Convert.ToDouble(dr1["最高气温"].ToString());
+                            icea = Convert.ToString(dr1["冰区轻L中M重H"].ToString());
+                        }
+                    }
+                }
+                catch (MySqlException ex11)
+                {
+                    Console.WriteLine(ex11.Message);
+                }
+                finally
+                {
+                    comm01.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                }
+            }
+
+            //double windS = Convert.ToDouble(weather[0]);
+            //double ice = Convert.ToDouble(weather[1]);
+            //double lowt = Convert.ToDouble(weather[2]);
+            //double averaget = Convert.ToDouble(weather[3]);
+            //double windt = Convert.ToDouble(weather[4]);
+            //double icet = Convert.ToDouble(weather[5]);
+            //double hight = Convert.ToDouble(weather[6]);
+            //string icea = Convert.ToString(weather[7]);
+
+            arr[0,0] = "最低气温";
+            arr[0,1] = lowt;
+            arr[0,2] = 0;
+            arr[0,3] = 0;
+
+            arr[1,0] = "年平均气温";
+            arr[1,1] = averaget;
+            arr[1,2] = 0;
+            arr[1,3] = 0;
+
+            arr[2,0] = "最大风";//"最大风"工况，通常如果有冰，则最大风温度取-5，否则取10摄氏度，但沿海地区有特殊情况
+            arr[2,1] = windt;
+            arr[2,2] = windv;
+            arr[2,3] = 0;
+
+            arr[3,0] = "覆冰";
+            if(ice > 0) //这里暂时设定如果无冰，则覆冰同时温度取5摄氏度，但沿海地区可能有特殊情况
+            { arr[3,1] = icet; }
+            else
+            {arr[3,1] = 5;}
+            if (icea == "H")
+            {arr[3,2] = 15;}
+            else
+            {arr[3,2] = 10;}
+            arr[3,3] = ice;
+
+            arr[4,0] = "最高气温";
+            arr[4,1] = hight;
+            arr[4,2] = 0;
+            arr[4,3] = 0;
+
+            arr[5,0] = "安装";
+            //根据《电力工程设计手册2019年版》P290“气象参数选取与组合”自行总结，安装工况的气温与最低温之间大致有如下对应关系,后又对照《架空输电线路荷载规范》DL / T - 5551 - 2018，本总结也满足要求
+            if (lowt > 0)
+            { arr[5,1] = lowt + 5; }            
+            else
+            {
+                if (lowt > -10)
+                {arr[5,1] = 0;}
+                else
+                {
+                    if (lowt > -20)
+                    {arr[5,1] = -5;}
+                    else
+                    {
+                        if (lowt > -30)
+                        {arr[5,1] = -10;}
+                        else
+                        {arr[5,1] = -15;}
+                    }
+                }
+            }                   
+            arr[5,2] = 10;
+            arr[5,3] = 0;
+
+            arr[6,0] = "外过电压无风";
+            arr[6,1] = 15;
+            arr[6,2] = 0;
+            arr[6,3] = 0;
+
+            arr[7,0] = "外过电压有风";
+            arr[7,1] = 15;
+            switch(Grh)
+            {
+                case "A":                    
+                    if (windv * Math.Pow((Hjz * 0.1), 0.12)  > 35)
+                        {arr[7,2] = 15;}
+                    else
+                        { arr[7,2] = 10;}                    
+                    break;
+                case "B":
+                    if (windv * Math.Pow((Hjz * 0.1), 0.15) > 35)
+                    { arr[7,2] = 15; }
+                    else
+                    { arr[7,2] = 10; }
+                    break;
+                case "C":
+                    if (windv * Math.Pow((Hjz * 0.1), 0.22) > 35)
+                    {arr[7,2] = 15; }
+                    else
+                    { arr[7,2] = 10; }
+                    break;
+                case "D":
+                    if (windv * Math.Pow((Hjz * 0.1), 0.25) > 35)
+                    { arr[7,2] = 15;}
+                    else
+                    { arr[7,2] = 10;}
+                    break;
+            }
+            arr[7,3] = 0;
+
+            arr[8,0] = "操作过电压";
+            arr[8,1] = averaget;
+            switch (Grh)
+            {
+                case "A":
+                        if (windv * Math.Pow((Hjz * 0.1), 0.12) > 30)
+                        {arr[8,2] = Math.Round(windv * Math.Pow((Hjz * 0.1), 0.12) / 2, 2);}
+                        else
+                        { arr[8,2] = 15; }
+                    break;
+                case "B":
+                        if (windv * Math.Pow((Hjz * 0.1), 0.15) > 30)
+                        { arr[8,2] = Math.Round(windv * Math.Pow((Hjz * 0.1), 0.15) / 2, 2); }
+                        else
+                        { arr[8,2] = 15; }
+                    break;
+                case "C":
+                        if (windv * Math.Pow((Hjz * 0.1), 0.22) > 30)
+                        { arr[8,2] = Math.Round(windv * Math.Pow((Hjz * 0.1), 0.22) / 2, 2); }
+                        else
+                        { arr[8,2] = 15; }
+                        break;
+                case "D":
+                         if (windv * Math.Pow((Hjz * 0.1), 0.25) > 30)
+                        { arr[8,2] = Math.Round(windv * Math.Pow((Hjz * 0.1), 0.25) / 2, 2); }
+                        else
+                        { arr[8,2] = 15; }
+                        break;
+            }
+            arr[8,3] = 0;
+
+            arr[9,0] = "安装降温"; //安装降温，需要根据导线型号查找导线降温值
+
+            query = "SELECT * FROM wire WHERE 型号 = @wire";
+            using (MySqlConnection connection = new MySqlConnection(Global.SQLConnectionString)) // 给界面上的工程基本信息空格赋本地数据库内的数值
+            {
+                MySqlCommand comm01 = new MySqlCommand(query, connection);
+                try
+                {
+                    connection.Open();
+                    comm01.Parameters.AddWithValue("@wire", wire);
+                    using (MySqlDataReader dr1 = comm01.ExecuteReader())
+                    {
+                        while (dr1.Read())
+                        {
+                            // 输出查询结果
+                            arr[9,1] = Convert.ToDouble(arr[5,1]) - Convert.ToDouble(dr1["新线降温值"].ToString());//安装气温-新线降温值
+                        }
+                    }
+                }
+                catch (MySqlException ex)
+                {
+                    Console.WriteLine(ex.Message);
+                }
+                finally
+                {
+                    comm01.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                }
+            }
+            arr[9,2] = arr[5,2];
+            arr[9,3] = arr[5,3];
+
+            arr[10,0] = "V=5m/s";
+            arr[10,1] = arr[1,1];
+            arr[10,2] = 5;
+            arr[10,3] = 0;
+
+            arr[11,0] = "带电作业";
+            arr[11,1] = 15;
+            arr[11,2] = 10;
+            arr[11,3] = 0;
+
+            arr[12,0] = "断线";
+            if (Convert.ToDouble(arr[3,3]) > 0) //如果有覆冰，则断线温度取-5°，如果没有则取5°
+            { arr[12,1] = -5; }
+            else
+            { arr[12,1] = 5; }    
+            arr[12,2] = 0;
+            arr[12,3] = arr[3,3];
+
+            arr[13,0] = "断联";
+            if (Convert.ToDouble(arr[3,3]) > 0)
+            { arr[13,1] = -5; }
+            else
+            { arr[13,1] = 5; }    
+            arr[13,2] = 0;
+            arr[13,3] = 0;
+
+            arr[14,0] = "不均匀冰";
+            arr[14,1] = -5;
+            arr[14,2] = 10;
+            arr[14,3] = arr[3,3];
+
+            arr[15,0] = "舞动";
+            arr[15,1] = -5;
+            arr[15,2] = 15;
+            arr[15,3] = 5;
+
+            arr[16,0] = "稀有覆冰";
+            arr[16,1] = -5;
+            arr[16,2] = 10;
+            arr[16,3] = arr[3,3]; //暂取覆冰的数值
+
+            arr[17,0] = "稀有大风";
+            arr[17,1] = arr[2,1]; //暂取大风的数值
+            arr[17,2] = arr[2,2]; //暂取大风的数值
+            arr[17,3] = 0;
+
+            //Array[0] = Convert.ToString(Hjz);
+            //Array[1] = Convert.ToString(arr);
+
+            return arr;
+        }
+    }
+}

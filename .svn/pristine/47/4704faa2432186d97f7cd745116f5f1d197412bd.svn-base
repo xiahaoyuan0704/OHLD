@@ -1,0 +1,345 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace OHLD.Model.Structure
+{
+    class InsulatorString
+    {
+        /// <summary>
+        /// 金具串具体名称
+        /// </summary>
+        public string Model { get; set; }
+
+        /// <summary>
+        /// 电压等级
+        /// </summary>
+        public string voltage { get; set; }
+
+        /// <summary>
+        /// 适用导线型号
+        /// </summary>
+        public string wire { get; set; }
+
+        /// <summary>
+        /// 串型，例如耐张串、V型悬垂串、I型跳线串
+        /// </summary>
+        public string Type { get; set; }
+
+        /// <summary>
+        /// 图文件名
+        /// </summary>
+        public string PictureName { get; set; }
+
+        /// <summary>
+        /// 结构强度kN
+        /// </summary>
+        public double structuralStrength { get; set; }
+
+        /// <summary>
+        /// 绝缘子材质，例如例如玻璃、合成、瓷
+        /// </summary>
+        public string InsType { get; set; }
+        /// <summary>
+        /// 联数
+        /// </summary>
+        public int UnitNum { get; set; }
+
+        /// <summary>
+        /// 挂点数，例如单联I串就是1个挂点，单联V串就是2个挂点
+        /// </summary>
+        public int MountingPointCount { get; set; }
+
+        /// <summary>
+        /// 导线分裂数
+        /// </summary>
+        public int WireBundleSpacing​ { get; set; }
+
+        /// <summary>
+        /// 联间距mm，这里指连塔端的联间距，如果是两联，指两联之间间距离，如果是平行的三联，指相邻的两联之间的距离。
+        /// </summary>
+        public string UnitSpacing​ { get; set; }
+        /// <summary>
+        /// 国网金具串型号
+        /// </summary>
+        public string Model_of_StateGrid { get; set; }
+        /// <summary>
+        /// 国网金具串名称
+        /// </summary>
+        public string Name_of_StateGrid { get; set; }
+        /// <summary>
+        /// 除去均压环后质量kg
+        /// </summary>
+        public double Weight_Non_GradingRing​​ { get; set; }
+        /// <summary>
+        /// 均压环质量kg
+        /// </summary>
+        public double Weight_GradingRing​​ { get; set; }
+
+        /// <summary>
+        /// 总质量kg
+        /// </summary>
+        public double Weight { get; set; }
+        /// <summary>
+        /// 不含调长金具的串长或V串肢长mm
+        /// </summary>
+        public double StrLength_or_VstrLegLength_Non_adjustable { get; set; }
+        /// <summary>
+        /// 适用导线或地线，如果为多分裂则应写作：n*导线型号（n为分裂数）
+        /// </summary>
+        public string Wire_or_Bwire { get; set; }
+        /// <summary>
+        /// 分裂数
+        /// </summary>
+        public int SplitNum { get; set; }
+        /// <summary>
+        /// 导线布置方式，正方形、水平双分裂、垂直双分裂等
+        /// </summary>
+        public string WireArrangement { get; set; }
+        /// <summary>
+        /// 每根子导线线夹数
+        /// </summary>
+        public int Clamp​Num_EachWire { get; set; }
+        /// <summary>
+        /// 连塔金具型号，如果双联或者V串等虽为双挂点，但连塔金具相同则填写，如果V串，内外侧联塔金具不同，则填写内侧联塔金具型号
+        /// </summary>
+        public string Hardware_to_Tower01 { get; set; }
+        /// <summary>
+        /// 连塔金具型号，如果V串，内外侧联塔金具不同，则填写外侧联塔金具型号
+        /// </summary>
+        public string Hardware_to_TowerOutsideLeg { get; set; }
+        /// <summary>
+        /// 受风面积m3
+        /// </summary>
+        public double WindwardArea​ { get; set; }
+        /// <summary>
+        /// 绝缘子上端连接金具
+        /// </summary>
+        public string InsTopFitting { get; set; }
+        /// <summary>
+        /// 绝缘子下端连接金具
+        /// </summary>
+        public string InsLowerFitting { get; set; }
+        /// <summary>
+        /// 耐张串连塔端DB板型号
+        /// </summary>
+        public string TensionStrDB { get; set; }
+        /// <summary>
+        /// 耐张串调长用P板型号
+        /// </summary>
+        public string TensionStrP { get; set; }
+        /// <summary>
+        /// 耐张串PT板型号
+        /// </summary>
+        public string TensionStrPT { get; set; }
+        /// <summary>
+        /// I串DB板型号
+        /// </summary>
+        public string IstrDB { get; set; }
+        /// <summary>
+        /// I串PT板1型号
+        /// </summary>
+        public string IstrPT01 { get; set; }
+        /// <summary>
+        /// I串PT板2型号
+        /// </summary>
+        public string IstrPT02 { get; set; }
+        /// <summary>
+        /// V串内肢DB板型号
+        /// </summary>
+        public string VstrInsideLeg_DB { get; set; }
+        /// <summary>
+        /// V串外肢DB板型号
+        /// </summary>
+        public string VstrOutsideLeg_DB { get; set; }
+        /// <summary>
+        /// V串内肢PT板1型号
+        /// </summary>
+        public string VstrInsideLeg_PT01 { get; set; }
+        /// <summary>
+        /// V串内肢PT板2型号
+        /// </summary>
+        public string VstrInsideLeg_PT02 { get; set; }
+        /// <summary>
+        /// V串内肢PT板3型号
+        /// </summary>
+        public string VstrInsideLeg_PT03 { get; set; }
+        /// <summary>
+        /// V串外肢PT板1型号
+        /// </summary>
+        public string VstrOutsideLeg_PT01 { get; set; }
+        /// <summary>
+        /// V串外肢PT板2型号
+        /// </summary>
+        public string VstrOutsideLeg_PT02 { get; set; }
+        /// <summary>
+        /// V串外肢PT板3型号
+        /// </summary>
+        public string VstrOutsideLeg_PT03 { get; set; }
+        /// <summary>
+        /// V串联板挂孔间距mm
+        /// </summary>
+        public double VstrLinkPlateHoleSpacing { get; set; }
+        /// <summary>
+        /// V串联板挂孔以下至最下端子导线长度mm
+        /// </summary>
+        public double VstrLinkPlateHoleToWireLength { get; set; }
+        /// <summary>
+        /// 备注
+        /// </summary>
+        public string remark { get; set; }
+        /// <summary>
+        /// 累计下载次数
+        /// </summary>
+        public int DownloadCount { get; set; }
+        /// <summary>
+        /// 型号和参数来源
+        /// </summary>
+        public string parasource { get; set; }
+
+
+
+        public InsulatorString()
+        {
+        }
+
+        public InsulatorString(string _Model, string _voltage, string _wire, string _Type, string _PictureName,
+            int _structuralStrength, string _InsType, int _UnitNum, int _MountingPointCount, int _WireBundleSpacing​,
+            string _UnitSpacing​, string _Model_of_StateGrid, string _Name_of_StateGrid, double _Weight_Non_GradingRing​​, double _Weight_GradingRing​​,
+            double _Weight, double _StrLength_or_VstrLegLength_Non_adjustable, string _Wire_or_Bwire, int _SplitNum, string _WireArrangement,
+            int _Clamp​Num_EachWire, string _Hardware_to_Tower01, string _Hardware_to_TowerOutsideLeg, double _WindwardArea​, string _InsTopFitting,
+            string _InsLowerFitting, string _TensionStrDB, string _TensionStrP, string _TensionStrPT, string _IstrDB,
+            string _IstrPT01, string _IstrPT02, string _VstrInsideLeg_DB, string _VstrOutsideLeg_DB, string _VstrInsideLeg_PT01,
+            string _VstrInsideLeg_PT02, string _VstrInsideLeg_PT03, string _VstrOutsideLeg_PT01, string _VstrOutsideLeg_PT02, string _VstrOutsideLeg_PT03,
+            double _VstrLinkPlateHoleSpacing, double _VstrLinkPlateHoleToWireLength, string _remark, int _DownloadCount, string _parasource)
+        {
+            this.Model = _Model;
+            this.voltage = _voltage;
+            this.wire = _wire;
+            this.Type = _Type;
+            this.PictureName = _PictureName;
+            this.structuralStrength = _structuralStrength;
+            this.InsType = _InsType;
+            this.UnitNum = _UnitNum;
+            this.MountingPointCount = _MountingPointCount;
+            this.WireBundleSpacing = _WireBundleSpacing​;
+            this.UnitSpacing​ = _UnitSpacing​​;
+            this.Model_of_StateGrid = _Model_of_StateGrid;
+            this.Name_of_StateGrid = _Name_of_StateGrid;
+            this.Weight_Non_GradingRing = _Weight_Non_GradingRing;
+            this.Weight_GradingRing = _Weight_GradingRing​​;
+            this.Weight = _Weight;
+            this.StrLength_or_VstrLegLength_Non_adjustable = _StrLength_or_VstrLegLength_Non_adjustable;
+            this.Wire_or_Bwire = _Wire_or_Bwire;
+            this.SplitNum = _SplitNum;
+            this.WireArrangement = _WireArrangement;
+            this.Clamp​Num_EachWire = _Clamp​Num_EachWire;
+            this.Hardware_to_Tower01 = _Hardware_to_Tower01;
+            this.Hardware_to_TowerOutsideLeg = _Hardware_to_TowerOutsideLeg;
+            this.WindwardArea = _WindwardArea;
+            this.InsTopFitting = _InsTopFitting;
+            this.InsLowerFitting = _InsLowerFitting;
+            this.TensionStrDB = _TensionStrDB;
+            this.TensionStrP = _TensionStrP;
+            this.TensionStrPT = _TensionStrPT;
+            this.IstrDB = _IstrDB;
+            this.IstrPT01 = _IstrPT01;
+            this.IstrPT02 = _IstrPT02;
+            this.VstrInsideLeg_DB = _VstrInsideLeg_DB;
+            this.VstrOutsideLeg_DB = _VstrOutsideLeg_DB;
+            this.VstrInsideLeg_PT01 = _VstrInsideLeg_PT01;
+            this.VstrInsideLeg_PT02 = _VstrInsideLeg_PT02;
+            this.VstrInsideLeg_PT03 = _VstrInsideLeg_PT03;
+            this.VstrOutsideLeg_PT01 = _VstrOutsideLeg_PT01;
+            this.VstrOutsideLeg_PT02 = _VstrOutsideLeg_PT02;
+            this.VstrOutsideLeg_PT03 = _VstrOutsideLeg_PT03;
+            this.VstrLinkPlateHoleSpacing = _VstrLinkPlateHoleSpacing;
+            this.VstrLinkPlateHoleToWireLength = _VstrLinkPlateHoleToWireLength;
+            this.remark = _remark;
+            this.DownloadCount = _DownloadCount;
+            this.parasource = _parasource;
+        }
+
+        public static string ColumnCHName(string columnName)
+        {
+            switch (columnName)
+            {
+                case "Model": return "金具串具体型号";
+                case "voltage": return "电压等级";
+                case "wire": return "导线型号";
+                case "Type": return "串型";
+                case "PictureName": return "图文件名";
+                case "structuralStrength": return "荷载强度kN";
+                case "InsType": return "绝缘子类别";
+                case "UnitNum": return "联数";
+                case "MountingPointCount": return "挂点数";
+                case "WireBundleSpacing​": return "导线分裂数";
+                case "UnitSpacing​": return "联间距mm";
+                case "Model_of_StateGrid": return "国网金具串型号";
+                case "Name_of_StateGrid": return "国网金具串名称";
+                case "Weight_Non_GradingRing​​": return "不含均压屏蔽环的串质量kg";
+                case "Weight_GradingRing​​": return "均压屏蔽环质量kg";
+                case "Weight": return "金具总质量kg";
+                case "StrLength_or_VstrLegLength_Non_adjustable": return "不含调长金具的串长或V串肢长mm";
+                case "Wire_or_Bwire": return "适用导线或地线";
+                case "SplitNum": return "导线分裂数";
+                case "WireArrangement": return "导线布置方式";
+                case "Clamp​Num_EachWire": return "每根子导线线夹数";
+                case "Hardware_to_Tower01": return "连塔金具一";
+                case "Hardware_to_TowerOutsideLeg": return "外肢连塔金具";
+                case "WindwardArea​": return "受风面积m3";
+                case "InsTopFitting": return "挂点侧绝缘子连接金具型号";
+                case "InsLowerFitting": return "电线侧绝缘子连接金具型号";
+                case "TensionStrDB": return "耐张串DB板型号";
+                case "TensionStrP": return "耐张串调长用P板型号";
+                case "TensionStrPT": return "耐张串PT板型号";
+                case "IstrDB": return "I串DB板型号";
+                case "IstrPT01": return "I串PT板1型号";
+                case "IstrPT02": return "I串PT板2型号";
+                case "VstrInsideLeg_DB": return "V串内肢DB板型号";
+                case "VstrOutsideLeg_DB": return "V串外肢DB板型号";
+                case "VstrInsideLeg_PT01": return "V串内肢PT板1型号";
+                case "VstrInsideLeg_PT02": return "V串内肢PT板2型号";
+                case "VstrInsideLeg_PT03": return "V串内肢PT板3型号";
+                case "VstrOutsideLeg_PT01": return "V串外肢PT板1型号";
+                case "VstrOutsideLeg_PT02": return "V串外肢PT板2型号";
+                case "VstrOutsideLeg_PT03": return "V串外肢PT板3型号";
+                case "VstrLinkPlateHoleSpacing": return "V串联板挂孔间距mm";
+                case "VstrLinkPlateHoleToWireLength": return "V串联板挂孔以下至最下端子导线长度mm";
+                case "remark": return "备注";
+                case "DownloadCount": return "累计下载次数";
+                case "parasource": return "型号和参数来源";
+            }
+            return null;
+        }
+        public static string ColumnReAS(string[] columns)
+        {
+            if (columns == null)
+            {
+                columns = new string[] { "Model", "voltage", "wire", "Type", "PictureName",
+                        "structuralStrength", "InsType", "UnitNum", "MountingPointCount", "WireBundleSpacing",
+                        "UnitSpacing​​", "Model_of_StateGrid", "Name_of_StateGrid", "Weight_Non_GradingRing​​", "Weight_GradingRing​​",
+                        "Weight", "StrLength_or_VstrLegLength_Non_adjustable", "Wire_or_Bwire", "SplitNum", "WireArrangement",
+                        "Clamp​Num_EachWire", "Hardware_to_Tower01", "Hardware_to_TowerOutsideLeg", "WindwardArea​", "InsTopFitting",
+                        "InsLowerFitting", "TensionStrDB", "TensionStrP", "TensionStrPT", "IstrDB",
+                        "IstrPT01", "IstrPT02","VstrInsideLeg_DB", "VstrOutsideLeg_DB", "VstrInsideLeg_PT01",
+                        "VstrInsideLeg_PT02", "VstrInsideLeg_PT03", "VstrOutsideLeg_PT01", "VstrOutsideLeg_PT02", "VstrOutsideLeg_PT03",
+                        "VstrLinkPlateHoleSpacing", "VstrLinkPlateHoleToWireLength", "remark", "DownloadCount", "parasource"};
+            }
+            List<string> asArr = new List<string>();
+                foreach (string c in columns)
+                {
+                    string reName = ColumnCHName(c);
+                    if (reName != null)
+                    {
+                        asArr.Add("[" + c + "] AS [" + reName + "]");
+                    }
+                }
+                return string.Join(",", asArr);
+            }
+        }
+    }
+
+

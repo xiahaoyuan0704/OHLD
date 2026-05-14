@@ -1,0 +1,118 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Windows.Forms;
+
+
+namespace OHLD.Model.Structure
+{
+    /// <summary>
+    /// 气象条件
+    /// </summary>
+    public class WeatherCondition
+    {
+        /// <summary>
+        /// 气象区名称 
+        /// </summary>
+        public string name { get; set; }
+
+        /// <summary>
+        /// 计算基准高度  
+        /// </summary>
+        public double Hz { get; set; }
+
+        /// <summary>
+        /// 工况数量 
+        /// </summary>
+        public int calnum { get; set; }
+
+        /// <summary>
+        /// 计算工况组
+        /// </summary>
+        public List<CalCondition> calweather { get; set; }
+
+        public WeatherCondition(string name, double hz, int calnum, List<CalCondition> calweather)
+        {
+            this.name = name;
+            this.Hz = hz;
+            this.calnum = calnum;
+            this.calweather = calweather;
+        }
+
+        /// <summary>
+        /// 通过计算工况名称获取计算工况参数，不存在时，返回new CalCondition("气象条件中不存在该计算工况", -5, 10, 0)
+        /// </summary>
+        /// <param name="CalcondName">计算工况名称</param>
+        /// <returns></returns>
+        public CalCondition getCalcond(string CalcondName)
+        {
+            CalCondition cCal= this.calweather.Find(item => item.name == CalcondName);
+            if (cCal == null)
+            {  
+                if(CalcondName.Equals("不均匀覆冰"))
+                {
+                    cCal = new CalCondition("不均匀覆冰", -5, 10, this.calweather.Find(item => item.name == "覆冰").IceValue);//不均匀覆冰计算工况未断线、-5℃、有不均匀冰、风速10m/s计算
+                }
+                else if(CalcondName.Equals("断线"))
+                {
+                    cCal = new CalCondition("断线", -5, 0, this.calweather.Find(item => item.name == "覆冰").IceValue);//断线工况按-5℃、有冰、无风计算
+                }
+                else
+                {
+                    cCal = new CalCondition("气象条件中不存在该计算工况", -5, 10, 0);// '返回工况名为未知工况时，表示气象条件中不存在该计算工况
+                    MessageBox.Show(string.Format("气象条件中不存在{0}计算工况,请检查气象条件参数，否则计算可能不正确！", CalcondName),"警告！",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                }                
+            }
+            return cCal;
+        }
+
+        /// <summary>
+        /// 通过计算工况名称，获取计算工况在calweather中的索引
+        /// </summary>
+        /// <param name="CalcondName">计算工况名称</param>
+        /// <returns></returns>
+        public int GetCalcondIndex(string CalcondName)
+        {
+            int CalcondIndex = 4;
+            CalCondition cCal = this.calweather.Find(item => item.name == CalcondName);
+            if (cCal != null)
+            {
+                CalcondIndex = this.calweather.IndexOf(cCal);
+            }
+            else
+            {
+                MessageBox.Show(this.name + "不存在" + CalcondName + "这种计算工况，请检查气象参数！");
+            }
+            return CalcondIndex;
+        }
+
+        /// <summary>
+        /// 根据电压等级，返回导地线对地平均高度
+        /// </summary>
+        /// <param name="Voltage"></param>
+        /// <returns></returns>
+        public static double[] GetCalHz(string Voltage)
+        {
+            double Hz = 15;
+            double Bhz = 15;
+            switch (Voltage.Replace("kV", ""))
+            {
+                case "35": Hz = 10; Bhz = 10; break;
+                case "66": Hz = 15; Bhz = 15; break;
+                case "110": Hz = 15; Bhz = 15; break;
+                case "220": Hz = 15; Bhz = 15; break;
+                case "330": Hz = 15; Bhz = 15; break;
+                case "500": Hz = 20; Bhz = 20; break;
+                case "750": Hz = 23; Bhz = 23; break;
+                case "1000": Hz = 30; Bhz = 45; break;
+                case "±220": Hz = 15; Bhz = 15; break;
+                case "±500": Hz = 20; Bhz = 20; break;
+                case "±660": Hz = 20; Bhz = 20; break;
+                case "±800": Hz = 30; Bhz = 45; break;
+                case "±1100": Hz = 30; Bhz = 65; break;
+            }
+            return new double[] { Hz, Bhz };
+        }
+    }
+}

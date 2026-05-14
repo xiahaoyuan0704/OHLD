@@ -1,0 +1,431 @@
+﻿using System;
+using MySql.Data.MySqlClient;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using System.Data.OleDb;//连接本地access数据库需要使用这个命名空间
+using System.Data;
+using Excel = Microsoft.Office.Interop.Excel;
+using System.Text.RegularExpressions;
+
+namespace OHLD.Model
+{
+    public static class DataGridViewHelper
+    {
+        /// <summary>
+        /// 打开双缓冲区
+        /// </summary>
+        /// <param name="dataGridView"></param>
+        public static void EnableDoubleBuffering(DataGridView dataGridView)
+        {
+            // 获取 DataGridView 类型
+            Type type = typeof(DataGridView);
+
+            // 获取 DoubleBuffered 属性
+            PropertyInfo pi = type.GetProperty("DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic);
+
+            // 设置 DoubleBuffered 属性为 true
+            pi.SetValue(dataGridView, true, null);
+        }
+        /// <summary>
+        /// 为DataGridView添加行号
+        /// </summary>
+        /// <param name="dataGridView"></param>
+        public static void AddRowNumbers(DataGridView dataGridView)
+        {
+            dataGridView.CellPainting += (sender, e) =>
+            {
+                if (e.ColumnIndex < 0 && e.RowIndex >= 0)
+                {
+                    e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
+                    Rectangle indexrect = e.CellBounds;
+                    indexrect.Inflate(-2, -2);
+                    TextRenderer.DrawText(e.Graphics, (e.RowIndex + 1).ToString(), e.CellStyle.Font, indexrect, e.CellStyle.ForeColor, TextFormatFlags.Right);
+                    e.Handled = true;
+                }
+            };
+        }
+
+        /// <summary>
+        /// DataGridView导出二维数组
+        /// </summary>
+        /// <param name="dataGridView"></param>
+        /// <param name="Column"></param>
+        /// <returns></returns>
+        public static object[,] PutOutArr(DataGridView dataGridView, int Column)//导出二维数组
+        {
+
+            object[,] ProjArr = new object[dataGridView.Rows.Count + 1, Column];//创建一个二维数组，用于存储DataGridView:ProjData的数据
+
+            for (int col = 0; col < Column; col++)//表头行导出
+            {
+                ProjArr[0, col] = dataGridView.Columns[col].HeaderText;
+            }
+
+            for (int row = 0; row < dataGridView.Rows.Count; row++)//内容行导出，将二维数组的值设置为DataGridView中的值
+            {
+                for (int col = 0; col < Column; col++)
+                {
+                    ProjArr[row + 1, col] = dataGridView.Rows[row].Cells[col].Value;
+                }
+            }
+            return ProjArr;
+        }
+
+        /// <summary>
+        /// 检查DataGridView单元格数据是否在云端数据库中存在
+        /// </summary>
+        /// <param name="i"></param>
+        /// <param name="col"></param>
+        /// <param name="dataGridView"></param>
+        /// <param name="MySqlTableName"></param>
+        /// <param name="Field"></param>
+        /// <param name="cellValue"></param>
+        public static void CheckDataGrid(int i,int col,DataGridView dataGridView, string MySqlTableName, string Field, object cellValue)
+        {
+            if (dataGridView.Rows.Count == 0) return;
+            //连接云端数据库weather表
+            string query = $"SELECT * FROM " + MySqlTableName + " WHERE " + Field + " = @name";
+            using (MySqlConnection connection01 = new MySqlConnection(Global.SQLConnectionString))
+            {
+                MySqlCommand comm01 = new MySqlCommand(query, connection01);
+                try
+                {
+                    comm01.Parameters.AddWithValue("@name", cellValue.ToString());
+                    connection01.Open();
+                    using (MySqlDataReader dr1 = comm01.ExecuteReader())
+                    {
+                        if (!dr1.Read())
+                        {
+                            dataGridView.Rows[i].Cells[col].Style.BackColor = Color.Red;// 设置背景色为红色                            
+                        }
+                        else
+                        { dataGridView.Rows[i].Cells[col].Style.BackColor = Color.White; }// 如果修改好后再次检查符合要求的话，得去掉红色，所以这句是必须的
+                    }
+                }
+                catch (MySqlException ex11)
+                {
+                    Console.WriteLine($"Error Code: {ex11.Number}, Message: {ex11.Message}");
+                }
+                finally
+                {
+                    comm01.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                }
+            }
+        }
+        /// <summary>
+        /// DataGridView导出到Excel
+        /// </summary>
+        /// <param name="sheetName"></param>
+        /// <param name="dataGridView"></param>
+        public static void PutOutExcel(string sheetName, DataGridView dataGridView)
+        {
+            Excel.Application xlApp = null;
+            Excel.Workbook xlWorkBook = null;
+            Excel.Worksheet xlWorkSheet = null;
+
+            try
+            {
+                xlApp = new Excel.Application();
+                if (xlApp == null)
+                {
+                    MessageBox.Show("无法启动Excel，可能没有安装Excel或者安装不正确。");
+                    return;
+                }
+
+                xlWorkBook = xlApp.Workbooks.Add(Type.Missing);
+                xlWorkSheet = (Excel.Worksheet)xlWorkBook.Sheets["Sheet1"];
+                xlWorkSheet.Name = sheetName;
+
+                // 导出数据
+                object[,] data = DataGridViewHelper.PutOutArr(dataGridView, dataGridView.Columns.Count);
+                xlWorkSheet.Cells[1, 1].Resize(data.GetLength(0), data.GetLength(1)).Value = data;
+
+                MessageBox.Show("导出成功！");
+                xlApp.Visible = true;
+
+                // 监听Excel关闭事件
+                xlWorkBook.BeforeClose += (ref bool Cancel) => {
+                    // 释放资源
+                    System.Runtime.InteropServices.Marshal.ReleaseComObject(xlWorkSheet);
+                    System.Runtime.InteropServices.Marshal.ReleaseComObject(xlWorkBook);
+                    xlApp.Quit();
+                    System.Runtime.InteropServices.Marshal.ReleaseComObject(xlApp);
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                };
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"导出失败: {ex.Message}");
+                // 异常时也要释放资源
+                if (xlWorkSheet != null) System.Runtime.InteropServices.Marshal.ReleaseComObject(xlWorkSheet);
+                if (xlWorkBook != null) { xlWorkBook.Close(false); System.Runtime.InteropServices.Marshal.ReleaseComObject(xlWorkBook); }
+                if (xlApp != null) { xlApp.Quit(); System.Runtime.InteropServices.Marshal.ReleaseComObject(xlApp); }
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+        }
+
+        /// <summary>
+        /// 按照query01连接云端数据库，按照List<string> myStringArray01重新添加表头名称，按照Col列数，将表头列重新
+        /// </summary>
+        /// <param name="query"></param>
+        /// <param name="myStringArray01"></param>
+        /// <param name="Col"></param>
+        /// <param name="dataGridView"></param>
+        public static void CloudToDGV(string query, List<string> myStringArray01, int Col, DataGridView dataGridView)
+        {
+            using (MySqlConnection connection01 = new MySqlConnection(Global.SQLConnectionString))
+            {
+                MySqlCommand comm = new MySqlCommand(query, connection01);
+                try
+                {
+                    connection01.Open();
+                    DataTable dataTable1 = new DataTable();
+                    MySqlDataAdapter adapter1 = new MySqlDataAdapter(comm);
+                    adapter1.Fill(dataTable1);
+                    dataGridView.DataSource = dataTable1;
+                    string[] myStringArray = myStringArray01.ToArray();
+
+                    for (int i = 0; i < Col; i++)//Col是列数
+                    {
+                        dataGridView.Columns[i].HeaderText = myStringArray[i];
+                    }
+
+                    dataGridView.AlternatingRowsDefaultCellStyle.BackColor = Color.AliceBlue; // 设置行交替色
+                    dataGridView.ColumnHeadersDefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter; //设置表头文字居中对齐
+                    //dataGridView.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCellsExceptHeader;
+                    dataGridView.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
+                }
+                catch (MySqlException ex02)
+                {
+                    Console.WriteLine(ex02.Message);
+                }
+                finally
+                {
+                    comm.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                }
+            }
+        }
+
+        /// <summary>
+        /// DataGridView导出到本地数据库Access
+        /// </summary>
+        /// <param name="query"></param>
+        /// <param name="myStringArray01"></param>
+        /// <param name="Col"></param>
+        /// <param name="dataGridView"></param>
+        public static void AccessToDGV(string query, List<string> myStringArray01, int Col, DataGridView dataGridView)
+        {
+
+            using (OleDbConnection connection01 = new OleDbConnection(Global.LocalConnectionString))
+            {
+                OleDbCommand comm = new OleDbCommand(query, connection01);
+                try
+                {
+                    connection01.Open();
+                    DataTable dataTable1 = new DataTable();
+                    OleDbDataAdapter adapter1 = new OleDbDataAdapter(comm);
+                    adapter1.Fill(dataTable1);
+                    dataGridView.DataSource = dataTable1;
+                    string[] myStringArray = myStringArray01.ToArray();
+
+                    for (int i = 0; i < Col; i++)//Col是列数
+                    {
+                        dataGridView.Columns[i].HeaderText = myStringArray[i];
+                    }
+
+                    dataGridView.AlternatingRowsDefaultCellStyle.BackColor = Color.AliceBlue; // 设置行交替色
+                    dataGridView.ColumnHeadersDefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter; //设置表头文字居中对齐
+                    //dataGridView.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCellsExceptHeader;
+                    dataGridView.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
+                    dataGridView.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;//居中对齐
+                }
+                catch (OleDbException ex02)
+                {
+                    Console.WriteLine(ex02.Message);
+                }
+                finally
+                {
+                    comm.Cancel(); // 在close前调用cancel,防止数据库连接超时报错！！！
+                }
+            }
+        }
+        /// <summary>
+        /// 获取dataGridView第cols列的值，并去除重复项，返回一个object一维数组
+        /// </summary>
+        /// <param name="cols"></param>
+        /// <param name="dataGridView"></param>
+        /// <returns></returns>
+        public static object[] GetDistinctColumn(int cols, DataGridView dataGridView)
+        {
+            if (dataGridView.Rows.Count < 1 && dataGridView.Columns.Count < 1)//如果DataGridView没有数据，则返回空数组
+            { return new object[0]; }
+            else
+            {
+                object[,] arr = new object[dataGridView.Rows.Count, dataGridView.Columns.Count];
+                arr = DataGridViewHelper.PutOutArr(dataGridView, dataGridView.Columns.Count);//从DataGridView中导出二维数组
+
+                int rows = arr.GetLength(0);
+                int columns = arr.GetLength(1);
+
+                if (columns < 2)
+                { return new object[0]; }
+
+                HashSet<object> uniqueValues = new HashSet<object>();
+
+                for (int i = 0; i < rows; i++)
+                {
+                    object value = arr[i, cols];
+                    uniqueValues.Add(value);
+                }
+                object[] result = new object[uniqueValues.Count];
+                uniqueValues.CopyTo(result);
+                return result;
+            }
+        }
+        /// 输入一维数组object[] arr1，并去除重复项，返回一个object一维数组
+        /// </summary>
+        /// <param name="arr1"></param>
+        /// <param name="connectionString"></param>
+        /// <param name="tableName"></param>
+        /// <param name="columnName"></param>
+        /// <returns></returns>
+        public static object[] FilterNonDatabaseElements(object[] arr1, string connectionString, string tableName, string columnName)
+        {
+            List<object> resultList = new List<object>();
+            foreach (object item in arr1)
+            {
+                if (!IsElementInDatabase(item, connectionString, tableName, columnName))
+                { resultList.Add(item); }
+            }
+            return resultList.ToArray();
+        }
+        /// <summary>
+        /// 
+        /// </summary>
+        /// <param name="value"></param>
+        /// <param name="connectionString"></param>
+        /// <param name="tableName"></param>
+        /// <param name="columnName"></param>
+        /// <returns></returns>
+
+        private static bool IsElementInDatabase(object value, string connectionString, string tableName, string columnName)
+        {
+            using (MySqlConnection connection01 = new MySqlConnection(connectionString))
+            {
+                connection01.Open();
+                string query = $"SELECT COUNT(1) FROM {tableName} WHERE {columnName} = @Value";
+                MySqlCommand comm01 = new MySqlCommand(query, connection01);
+                comm01.Parameters.AddWithValue("@Value", value);
+                int count = Convert.ToInt32(comm01.ExecuteScalar());
+                return count > 0;
+            }
+        }
+        /// <summary>
+        /// DataGridView导出到本地数据库Access
+        /// </summary>
+        /// <param name="dataGridView"></param>
+        /// <param name="tableName"></param>
+        /// <param name="connectionString"></param>
+        public static void BulkInsertDataGridToAccess(DataGridView dataGridView,string tableName,string connectionString)
+        {
+            if (dataGridView.Rows.Count == 0) return;
+            using (var connection = new OleDbConnection(connectionString))
+            {
+                connection.Open();
+                using (var transaction = connection.BeginTransaction())
+                {
+                    try
+                    {
+                        //同步数据库字段到DataGridView列名
+                        SyncGridColumnsWithDatabase(connection, dataGridView, tableName);
+                        // 删除现有数据
+                        var deleteCommand = new OleDbCommand($"DELETE FROM [{tableName}]", connection, transaction);
+                        deleteCommand.ExecuteNonQuery();
+                        // 构建列名（此时已同步数据库字段名）
+                        var columnNames = string.Join(", ", dataGridView.Columns.Cast<DataGridViewColumn>().Select(c => $"[{c.Name}]"));
+
+                        // 创建参数化查询
+                        var parameters = Enumerable.Range(0, dataGridView.Columns.Count).Select(i => $"@p{i}").ToList();
+                        var insertCommand = $"INSERT INTO [{tableName}] ({columnNames}) VALUES ({string.Join(", ", parameters)})";
+
+                        using (var command = new OleDbCommand(insertCommand, connection, transaction))
+                        {
+                            // 初始化参数
+                            InitializeParameters(command, dataGridView.Columns.Count);
+                            // 批量插入数据
+                            foreach (DataGridViewRow row in dataGridView.Rows.Cast<DataGridViewRow>().Where(r => !r.IsNewRow))
+                            {
+                                MapRowDataToParameters(row, command.Parameters);
+                                command.ExecuteNonQuery();
+                            }
+                        }
+                        transaction.Commit();
+                        
+                    }
+                    catch
+                    {
+                        transaction.Rollback();
+                        throw;
+                    }
+                }
+            }
+        }
+
+        // 同步数据库字段到DataGridView列
+        private static void SyncGridColumnsWithDatabase(OleDbConnection connection,DataGridView dataGridView,string tableName)
+        {
+            // 获取数据库字段元数据
+            var schemaTable = connection.GetSchema("Columns",new[] { null, null, tableName, null });
+            // 创建字段名到数据库字段的映射
+            var dbColumns = schemaTable.AsEnumerable().OrderBy(r => Convert.ToInt32(r["ORDINAL_POSITION"])).Select(r => r["COLUMN_NAME"].ToString().Trim()).ToList();
+            // 同步每个列的Name和HeaderText
+            for (int i = 0; i < dataGridView.Columns.Count; i++)
+            {
+                var column = dataGridView.Columns[i];
+                // 确保数据库有足够的列
+                if (i >= dbColumns.Count)
+                {
+                    column.Visible = false;
+                    continue;
+                }
+                // 按位置匹配列名
+                column.Name = dbColumns[i];           // 设置数据库字段名作为内部标识
+                column.HeaderText = dbColumns[i]; // 设置显示文本
+
+            }
+        }
+
+        // 初始化参数集合
+        private static void InitializeParameters(OleDbCommand command, int count)
+        {
+            command.Parameters.Clear();
+            for (int i = 0; i < count; i++)
+            {
+                command.Parameters.Add($"@p{i}", OleDbType.VarChar);
+            }
+        }
+
+        // 映射行数据到参数
+        private static void MapRowDataToParameters(DataGridViewRow row, IDataParameterCollection parameters)
+        {
+            for (int i = 0; i < row.Cells.Count; i++)
+            {
+                var cell = row.Cells[i];
+                ((OleDbParameter)parameters[i]).Value = cell.Value ?? DBNull.Value;
+            }
+        }
+
+
+
+    }
+
+
+
+}

@@ -1,0 +1,52 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace OHLD.Model.Structure
+{
+    public class HardwProtect
+    {
+        /// <summary>
+        /// 类别
+        /// </summary>
+        public string category { get; set; }
+
+        /// <summary>
+        /// 型号名称
+        /// </summary>
+        public string name { get; set; }
+
+        /// <summary>
+        /// 适用导线
+        /// </summary>
+        public string applicableWires { get; set; }
+
+        /// <summary>
+        /// 导线分裂间距
+        /// </summary>
+        public string wireSpacing { get; set; }
+
+        /// <summary>
+        /// 质量kg
+        /// </summary>
+        public double weight { get; set; }
+
+
+
+        public HardwProtect()
+        {
+
+        }
+
+        public HardwProtect(string _category, string _name, string _applicableWires, string _wireSpacing,double _weight)
+        {
+            this.category = _category;
+            this.name = _name;
+            this.applicableWires = _applicableWires;
+            this.wireSpacing = _wireSpacing;
+            this.weight = _weight;
+        }
+    }
+}
